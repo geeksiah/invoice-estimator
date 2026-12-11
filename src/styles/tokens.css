@@ -1,0 +1,54 @@
+/* Design tokens. These mirror the Figma file's variables and text styles
+   one-to-one (Foundations: Color, Dimension; Text styles; Elevation).
+   Change a value here and in Figma together. */
+:root {
+  /* Color */
+  --bg-canvas: #F1F2F4;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F5F6F8;
+  --bg-inverse: #17181C;
+  --text-primary: #17181C;
+  --text-secondary: #6A6F78;
+  --text-tertiary: #9A9FA8;
+  --text-inverse: #FFFFFF;
+  --border-default: #E4E6EA;
+  --border-strong: #CDD1D7;
+  --brand-primary: #17181C; /* replaced by the company's own colour */
+  --status-positive: #1E8E5A;
+  --status-positive-bg: #E6F4EC;
+  --status-warning: #A86400;
+  --status-warning-bg: #FBF1DE;
+  --status-negative: #D2453B;
+  --status-negative-bg: #FCEAE8;
+  --status-info: #3550C8;
+  --status-info-bg: #E9EDFB;
+
+  /* Dimension */
+  --space-4: 4px; --space-8: 8px; --space-12: 12px; --space-16: 16px; --space-20: 20px; --space-24: 24px; --space-32: 32px; --space-40: 40px;
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 18px; --radius-xl: 26px; --radius-pill: 999px;
+
+  /* Elevation/floating */
+  --shadow-floating: 0 12px 32px -6px rgba(15, 18, 26, 0.10), 0 2px 6px 0 rgba(15, 18, 26, 0.05);
+
+  --font: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Text styles (Figma name → class) */
+.t-display-l { font: 600 44px/48px var(--font); letter-spacing: -0.025em; }
+.t-display-m { font: 600 34px/40px var(--font); letter-spacing: -0.02em; }
+.t-title-l   { font: 600 28px/34px var(--font); letter-spacing: -0.015em; }
+.t-title-m   { font: 600 22px/28px var(--font); letter-spacing: -0.01em; }
+.t-heading   { font: 600 17px/24px var(--font); letter-spacing: -0.005em; }
+.t-body      { font: 400 15px/22px var(--font); }
+.t-body-strong { font: 500 15px/22px var(--font); }
+.t-small     { font: 400 13px/18px var(--font); }
+.t-small-strong { font: 500 13px/18px var(--font); }
+.t-caption   { font: 500 12px/16px var(--font); letter-spacing: 0.002em; }
+
+.c-primary { color: var(--text-primary); }
+.c-secondary { color: var(--text-secondary); }
+.c-tertiary { color: var(--text-tertiary); }
+.c-inverse { color: var(--text-inverse); }
+.c-positive { color: var(--status-positive); }
+.c-warning { color: var(--status-warning); }
+.c-negative { color: var(--status-negative); }
