@@ -14,15 +14,17 @@ function Login() {
   const { signIn } = useStore()
   const [mode, setMode] = useState('in')
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [company, setCompany] = useState('')
-  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false)
   const submit = async () => {
-    setBusy(true); setErr('')
+    setBusy(true); setErr(''); setNote('')
     try {
       if (mode === 'in') await signIn(email.trim(), password)
       else {
-        const sb = supabase(); const { error } = await sb.auth.signUp({ email: email.trim(), password }); if (error) throw error
-        await signIn(email.trim(), password, { needCompany: false })
-        const { error: e2 } = await sb.rpc('create_company', { p_name: company.trim() }); if (e2) throw e2
+        const sb = supabase()
+        const { data, error } = await sb.auth.signUp({ email: email.trim(), password, options: { data: { company: company.trim() }, emailRedirectTo: window.location.origin } })
+        if (error) throw error
+        if (!data.session) { setErr(''); setNote('Check your email and tap the link to confirm, then sign in.'); setMode('in'); setBusy(false); return }
+        await signIn(email.trim(), password)
       }
     } catch (e) { setErr(navigator.onLine ? e.message : 'You are offline. Connect once to sign in.') }
     setBusy(false)
@@ -34,6 +36,7 @@ function Login() {
         {mode === 'up' && <Field label="Company name" value={company} onChange={setCompany} />}
         <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="username" />
         <Field label="Password" type="password" value={password} onChange={setPassword} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} />
+        {note && <p className="t-small c-positive">{note}</p>}
         {err && <p className="t-small c-negative">{err}</p>}
       </div>
       <Button size="large" block disabled={busy || !email || !password || (mode === 'up' && !company)} onClick={submit}>{mode === 'in' ? 'Sign in' : 'Create company'}</Button>

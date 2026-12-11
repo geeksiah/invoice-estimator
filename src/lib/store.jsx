@@ -239,9 +239,11 @@ export function StoreProvider({ children }) {
 
   const signIn = async (email, password, { needCompany = true } = {}) => {
     const sb = supabase()
-    const { error } = await sb.auth.signInWithPassword({ email, password })
+    const { data: auth, error } = await sb.auth.signInWithPassword({ email, password })
     if (error) throw error
-    const { data: org } = await sb.rpc('join_company') // joins the company that listed this email under Team
+    let { data: org } = await sb.rpc('join_company') // joins the company that listed this email under Team
+    const pending = auth?.user?.user_metadata?.company // company named at sign-up, made on first sign-in
+    if (!org && pending) { const r = await sb.rpc('create_company', { p_name: pending }); if (r.error) throw r.error; org = r.data }
     if (!org && needCompany) { await sb.auth.signOut(); throw new Error('This email is not on a team yet. Ask your company owner to add it under Settings, Team.') }
   }
   const signOut = async () => { await supabase()?.auth.signOut(); setUser(null) }
