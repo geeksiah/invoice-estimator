@@ -13,7 +13,10 @@ const nowISO = () => new Date().toISOString()
 
 // ---- cloud configuration ---------------------------------------------------
 export function cloudConfig() {
-  const file = (typeof window !== 'undefined' && window.APP_CONFIG) || {}
+  // Netlify build settings (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY) come first, then public/config.js
+  const env = { supabaseUrl: import.meta.env.VITE_SUPABASE_URL || '', supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '' }
+  const cfg = (typeof window !== 'undefined' && window.APP_CONFIG) || {}
+  const file = env.supabaseUrl && env.supabaseAnonKey ? env : cfg
   let local = {}
   try { local = JSON.parse(localStorage.getItem('cloud') || '{}') } catch { /* ignore */ }
   const url = (file.supabaseUrl || local.supabaseUrl || '').trim()

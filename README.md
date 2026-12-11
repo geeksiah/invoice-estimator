@@ -41,9 +41,10 @@ One Supabase project can serve many companies; each sees only its own data.
 
 1. Create a free project at https://supabase.com.
 2. SQL Editor > New query: paste everything in `supabase/schema.sql`, run it.
-3. Project Settings > API: copy the Project URL and the anon public key into
-   `public/config.js` (and `dist/config.js` if you use Netlify Drop), then
-   deploy again.
+3. In Netlify > Site configuration > Environment variables, add
+   `VITE_SUPABASE_URL` (the Project URL) and `VITE_SUPABASE_ANON_KEY`
+   (Supabase > Project Settings > API keys > anon public), then deploy again.
+   (With Netlify Drop, put them in `dist/config.js` instead.)
 4. Open the site, choose "Create company", and sign up. You become the owner.
    If you already brought in the starter file on this device, it uploads.
 5. Add your staff under Settings > Team (their email). When they sign up or

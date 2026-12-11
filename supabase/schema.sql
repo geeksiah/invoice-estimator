@@ -122,6 +122,12 @@ language sql stable security definer set search_path = public as $$
   ) end
 $$;
 
+-- Data API access (row level security above still decides which rows)
+grant usage on schema public to anon, authenticated;
+grant select on public.orgs, public.members to authenticated;
+grant select, insert, update, delete on public.records to authenticated;
+grant usage on sequence public.records_seq to authenticated;
+
 revoke all on function public.track(text) from public;
 revoke all on function public.create_company(text) from public;
 revoke all on function public.join_company() from public;
