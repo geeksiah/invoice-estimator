@@ -27,7 +27,7 @@ export function charge(c, base) {
   return c.mode === 'percent' ? (num(c.value) / 100) * num(base) : num(c.value)
 }
 /** The "other form" of a charge, for the helper line under each field. */
-export function chargeOther(c, base, currency = 'GHC') {
+export function chargeOther(c, base, currency = 'GHS') {
   const v = charge(c, base)
   if (!v) return ''
   if (c.mode === 'percent') return `${currency} ${money(v)}`

@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS = {
   address: '',
   logo: '',
   brandColor: '#17181C',
-  currency: 'GHC',
+  currency: 'GHS',
   countryCode: '233',
   docTitle: 'Invoice',
   validDays: '14',

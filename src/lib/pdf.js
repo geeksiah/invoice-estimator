@@ -201,7 +201,7 @@ function payPlan(s, total, cur, first, second) {
 const dateRows = (est, s) => [['Issued', longDate(est.date)], ['Valid until', longDate(addDays(est.date, num(s.validDays) || 14))]]
 
 function roofPage(doc, est, opt, s, logo, i, n) {
-  const brand = rgb(s.brandColor); const cur = s.currency || 'GHC'
+  const brand = rgb(s.brandColor); const cur = s.currency || 'GHS'
   const r = roofResult(est, opt, s); const inv = r.invoice
   const cut = cuttingTotals(est.lengths, opt.profileKey)
   const draw = { head: () => header(doc, s, logo, s.docTitle || 'Invoice', est.number || '') }
@@ -226,7 +226,7 @@ export async function roofPdf(est, options, s) {
   const totals = []
   options.forEach((opt, i) => { if (i) doc.addPage(); totals.push([opt, roofPage(doc, est, opt, s, logo, i, options.length)]) })
   if (options.length > 1) {
-    doc.addPage(); const cur = s.currency || 'GHC'
+    doc.addPage(); const cur = s.currency || 'GHS'
     let y = header(doc, s, logo, s.docTitle || 'Invoice', est.number || '') + 36
     t(doc, 'Your options', M, y + 14, 22, 's'); y += 28 + 22
     y = cards(doc, y, [{ title: 'Billed to', lines: [est.clientName || 'Customer', est.site, fmtPhone(est.phone)] }, { title: 'Issued', lines: [longDate(est.date), `Valid until ${longDate(addDays(est.date, num(s.validDays) || 14))}`] }]) + 24
@@ -247,7 +247,7 @@ export async function roofPdf(est, options, s) {
 }
 
 export async function woodPdf(est, s) {
-  const doc = newDoc(); const logo = await logoOf(s); const brand = rgb(s.brandColor); const cur = s.currency || 'GHC'
+  const doc = newDoc(); const logo = await logoOf(s); const brand = rgb(s.brandColor); const cur = s.currency || 'GHS'
   const w = calcWood(est).invoice
   let y = header(doc, s, logo, s.docTitle || 'Invoice', est.number || '') + 36
   y = hero(doc, y, 'Amount due', `${cur} ${money(w.total)}`, dateRows(est, s)) + 22
@@ -269,7 +269,7 @@ export async function woodPdf(est, s) {
 }
 
 export async function receiptPdf(project, payment, s) {
-  const doc = newDoc('a5'); const logo = await logoOf(s); const brand = rgb(s.brandColor); const cur = s.currency || 'GHC'
+  const doc = newDoc('a5'); const logo = await logoOf(s); const brand = rgb(s.brandColor); const cur = s.currency || 'GHS'
   const W = doc.internal.pageSize.getWidth()
   let y = header(doc, s, logo, 'Receipt', longDate(payment.date)) + 36
   y = hero(doc, y, 'Amount received', `${cur} ${money(payment.amount)}`, []) + 22

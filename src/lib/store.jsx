@@ -11,6 +11,16 @@ export const COLLECTIONS = ['settings', 'suppliers', 'clients', 'estimates', 'fo
 const KEY = (col) => `data:${col}`
 const nowISO = () => new Date().toISOString()
 
+// ---- links from Supabase emails --------------------------------------------
+// Invite and password-reset emails open the app with the result in the
+// address hash (#access_token=...&type=invite). Read it before the hash router
+// sees it.
+const LINK = (() => {
+  if (typeof window === 'undefined') return {}
+  const p = new URLSearchParams(window.location.hash.replace(/^#\/?/, ''))
+  return { type: p.get('type') || '', error: p.get('error_description') || p.get('error') || '' }
+})()
+
 // ---- cloud configuration ---------------------------------------------------
 export function cloudConfig() {
   // Netlify build settings (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY) come first, then public/config.js
@@ -47,6 +57,10 @@ export function StoreProvider({ children }) {
   const [ready, setReady] = useState(false)
   const [user, setUser] = useState(null)
   const [authChecked, setAuthChecked] = useState(false)
+  const [member, setMember] = useState({ checked: false, org: null, role: '' })
+  const [pulled, setPulled] = useState(false)
+  const [passwordMode, setPasswordMode] = useState(LINK.type === 'invite' ? 'invite' : LINK.type === 'recovery' ? 'recovery' : '')
+  const linkError = LINK.error
   const [sync, setSync] = useState({ state: 'local', at: '', error: '' })
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
   const dbRef = useRef(db)
@@ -104,7 +118,7 @@ export function StoreProvider({ children }) {
     if (!sb || syncing.current) return
     const { data: sess } = await sb.auth.getSession()
     if (!sess?.session) return
-    if (typeof navigator !== 'undefined' && !navigator.onLine) { setSync((s) => ({ ...s, state: 'offline' })); return }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) { setSync((s) => ({ ...s, state: 'offline' })); setPulled(true); return }
     syncing.current = true
     setSync((s) => ({ ...s, state: 'syncing', error: '' }))
     try {
@@ -137,6 +151,7 @@ export function StoreProvider({ children }) {
         })
         await new Promise((r) => setTimeout(r, 0))
       }
+      setPulled(true)
       // 2. push our own changes
       const dirty = []
       for (const col of COLLECTIONS) for (const r of Object.values(dbRef.current[col])) if (r._dirty) dirty.push([col, r])
@@ -168,6 +183,7 @@ export function StoreProvider({ children }) {
       setSync({ state: 'synced', at: nowISO(), error: '' })
     } catch (e) {
       setSync({ state: 'error', at: '', error: e?.message || String(e) })
+      setPulled(true)
     } finally {
       syncing.current = false
     }
@@ -177,13 +193,42 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     const sb = supabase()
     if (!sb) { setAuthChecked(true); return }
-    sb.auth.getSession().then(({ data }) => { setUser(data?.session?.user || null); setAuthChecked(true) })
-    const { data: sub } = sb.auth.onAuthStateChange((_e, session) => { setUser(session?.user || null) })
+    sb.auth.getSession().then(async ({ data }) => {
+      let session = data?.session || null
+      // "Keep me signed in" off: end the session once the browser was closed.
+      if (session && !LINK.type && localStorage.getItem('auth:keep') === '0' && !sessionStorage.getItem('auth:alive')) { await sb.auth.signOut(); session = null }
+      if (LINK.type || LINK.error) window.location.hash = '/'
+      setUser(session?.user || null); setAuthChecked(true)
+    })
+    const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordMode('recovery')
+      setUser(session?.user || null)
+    })
     return () => sub?.subscription?.unsubscribe()
   }, [])
 
+  // Which company this person belongs to (joins it on first sign-in when the owner listed their email under Team).
   useEffect(() => {
-    if (!ready || !user) return
+    if (!user) { setMember({ checked: false, org: null, role: '' }); setPulled(false); return }
+    const sb = supabase()
+    let live = true
+    ;(async () => {
+      try {
+        const { data: org, error } = await sb.rpc('join_company')
+        if (error) throw error
+        const { data: role } = org ? await sb.rpc('my_role') : { data: '' }
+        if (live) setMember({ checked: true, org: org || null, role: role || '' })
+      } catch {
+        // offline or the server is unreachable: trust this device's earlier sign-in
+        if (live) setMember({ checked: true, org: 'offline', role: localStorage.getItem('auth:role') || '' })
+      }
+    })()
+    return () => { live = false }
+  }, [user?.id]) // eslint-disable-line
+  useEffect(() => { if (member.role) localStorage.setItem('auth:role', member.role) }, [member.role])
+
+  useEffect(() => {
+    if (!ready || !user || !member.org) return
     runSync()
     const iv = setInterval(runSync, 60000)
     const on = () => { setOnline(true); runSync() }
@@ -193,7 +238,7 @@ export function StoreProvider({ children }) {
     window.addEventListener('offline', off)
     document.addEventListener('visibilitychange', vis)
     return () => { clearInterval(iv); window.removeEventListener('online', on); window.removeEventListener('offline', off); document.removeEventListener('visibilitychange', vis) }
-  }, [ready, user]) // eslint-disable-line
+  }, [ready, user, member.org]) // eslint-disable-line
 
   useEffect(() => {
     const on = () => setOnline(true)
@@ -237,18 +282,19 @@ export function StoreProvider({ children }) {
     return n
   }, [persist, scheduleSync])
 
-  const signIn = async (email, password, { needCompany = true } = {}) => {
+  const signIn = async (email, password, { keep = true } = {}) => {
     const sb = supabase()
-    const { data: auth, error } = await sb.auth.signInWithPassword({ email, password })
+    const { error } = await sb.auth.signInWithPassword({ email, password })
     if (error) throw error
-    let { data: org } = await sb.rpc('join_company') // joins the company that listed this email under Team
-    const pending = auth?.user?.user_metadata?.company // company named at sign-up, made on first sign-in
-    if (!org && pending) { const r = await sb.rpc('create_company', { p_name: pending }); if (r.error) throw r.error; org = r.data }
-    if (!org && needCompany) { await sb.auth.signOut(); throw new Error('This email is not on a team yet. Ask your company owner to add it under Settings, Team.') }
+    localStorage.setItem('auth:keep', keep ? '1' : '0')
+    sessionStorage.setItem('auth:alive', '1')
+    const { data: org } = await sb.rpc('join_company') // joins the company that listed this email under Team
+    if (!org) { await sb.auth.signOut(); throw new Error("This email isn't on the team yet. Ask the owner to invite you from Settings, Team.") }
   }
-  const signOut = async () => { await supabase()?.auth.signOut(); setUser(null) }
+  const signOut = async () => { await supabase()?.auth.signOut(); localStorage.removeItem('auth:role'); setUser(null) }
+  const finishPasswordLink = () => { sessionStorage.setItem('auth:alive', '1'); setPasswordMode('') }
 
-  const value = { db, ready, settings, saveSettings, save, remove, list, sync, syncNow: runSync, user, authChecked, signIn, signOut, online, exportAll, importAll }
+  const value = { db, ready, settings, saveSettings, save, remove, list, sync, syncNow: runSync, user, authChecked, signIn, signOut, online, exportAll, importAll, member, pulled, passwordMode, linkError, finishPasswordLink }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
