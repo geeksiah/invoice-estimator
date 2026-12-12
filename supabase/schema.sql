@@ -203,3 +203,15 @@ revoke all on function public.set_sms_account(text, text, text) from public;
 revoke all on function public.sms_status() from public;
 grant execute on function public.set_sms_account(text, text, text) to authenticated;
 grant execute on function public.sms_status() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Single-company mode (Power Roofing System). Applied on 12 Dec 2026.
+-- New companies can no longer be created from the app; people join by invite.
+-- The company row and its settings (with the owner's email under Team) are
+-- created once by hand in the SQL editor.
+revoke execute on function public.create_company(text) from anon, authenticated, public;
+revoke execute on function public.my_org() from anon, public;
+revoke execute on function public.my_role() from anon, public;
+revoke execute on function public.records_stamp() from anon, public;
+grant execute on function public.my_org() to authenticated;
+grant execute on function public.my_role() to authenticated;

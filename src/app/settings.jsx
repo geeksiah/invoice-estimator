@@ -8,7 +8,7 @@ import { costFactor } from '../lib/calc.js'
 import { fileToDataUrl, safeFile, todayISO, uid } from '../lib/util.js'
 import { cloudConfig, saveCloudConfig, supabase } from '../lib/store.jsx'
 
-export const CURRENCIES = [['GHC', 'Ghana cedi (GHC)'], ['NGN', 'Naira (NGN)'], ['KES', 'Kenya shilling (KES)'], ['XOF', 'CFA franc (XOF)'], ['USD', 'US dollar (USD)'], ['GBP', 'Pound (GBP)']]
+export const CURRENCIES = [['GHS', 'Ghana cedi (GHS ₵)'], ['NGN', 'Naira (NGN)'], ['KES', 'Kenya shilling (KES)'], ['XOF', 'CFA franc (XOF)'], ['USD', 'US dollar (USD)'], ['GBP', 'Pound (GBP)']]
 export const SWATCHES = ['#17181C', '#1F3A8A', '#0F6E54', '#B42318', '#C2620C', '#5B3FB8']
 export const SECTIONS = [['company', 'Company'], ['prices', 'Price defaults'], ['products', 'Products and items'], ['invoice', 'Invoice and terms'], ['team', 'Team'], ['messages', 'Messages and SMS'], ['backup', 'Backup']]
 
@@ -113,9 +113,26 @@ export function InvoiceSection({ desk }) {
   )
 }
 
+// Public sign-up is off, so adding someone also emails them an invite link.
+async function sendInvite(email) {
+  const sb = supabase()
+  const { data } = sb ? await sb.auth.getSession() : { data: null }
+  const token = data?.session?.access_token
+  if (!token) return 'Saved. Connect to the cloud to send the invite email.'
+  let res
+  try { res = await fetch('/.netlify/functions/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ email }) }) }
+  catch { return 'Saved. You are offline, so tap Send invite again when you are back online.' }
+  const out = await res.json().catch(() => ({}))
+  if (res.status === 404 || res.status === 501) return 'Saved. Invites are not set up on the server yet: add them in Supabase, Authentication, Users, Invite user.'
+  if (!res.ok) return out.error || `Invite not sent (${res.status})`
+  return out.existing ? `${email} already has a login. They can sign in now.` : `Invite sent to ${email}`
+}
+
 export function TeamSection() {
-  const { settings: s, saveSettings: set, user } = useApp()
+  const { settings: s, saveSettings: set, user, syncNow } = useApp()
   const [email, setEmail] = React.useState('')
+  const toast = useToast()
+  const invite = async (addr) => { await syncNow(); toast(await sendInvite(addr)) }
   return (
     <>
       <Head title="Team" />
@@ -124,11 +141,12 @@ export function TeamSection() {
           <span className="avatar" style={{ width: 36, height: 36, font: '500 12px/16px var(--font)' }}>{initialsOf(m.name || m.email)}</span>
           <div className="irow__text"><span className="t-body-strong">{m.name || m.email}</span><span className="t-small c-secondary">{m.email}</span></div>
           <Chip>{m.role}</Chip>
+          {m.role !== 'Owner' && cloudConfig().ready && <Button variant="ghost" size="small" onClick={() => invite(m.email)}>Send invite</Button>}
           {m.role !== 'Owner' && <button type="button" className="circle" style={{ width: 32, height: 32, background: 'none' }} aria-label={`Remove ${m.email}`} onClick={() => set({ team: s.team.filter((_, j) => j !== i) })}><Icon name="trash" size={16} className="c-tertiary" /></button>}
         </div>))}</div>
       <div className="row" style={{ gap: 10, alignItems: 'flex-end' }}>
         <Field className="grow" label="Invite by email" type="email" value={email} onChange={setEmail} placeholder="name@company.com" />
-        <Button variant="secondary" icon="plus" style={{ height: 52 }} onClick={() => { if (email.includes('@')) { set({ team: [...(s.team || []), { name: '', email: email.trim(), role: 'Staff' }] }); setEmail('') } }}>Invite</Button>
+        <Button variant="secondary" icon="plus" style={{ height: 52 }} onClick={() => { const e = email.trim().toLowerCase(); if (!e.includes('@')) return; if (!(s.team || []).some((m) => m.email.toLowerCase() === e)) set({ team: [...(s.team || []), { name: '', email: e, role: 'Staff' }] }); setEmail(''); if (cloudConfig().ready) setTimeout(() => invite(e), 50); else toast('Added') }}>Invite</Button>
       </div>
     </>
   )

@@ -82,12 +82,13 @@ export function Segmented({ value, onChange, options, fill = true, subtle, compa
 // ---------------------------------------------------------------- field ----
 let fid = 0
 const useId = () => { const r = useRef(null); if (!r.current) r.current = `f${++fid}`; return r.current }
-export function Field({ label, value, onChange, suffix, type = 'text', inputMode, placeholder, help, className = '', ...rest }) {
+export function Field({ label, value, onChange, prefix, suffix, type = 'text', inputMode, placeholder, help, className = '', ...rest }) {
   const id = useId()
   return (
     <div className={`field ${className}`}>
       {label && <label className="field__label" htmlFor={id}>{label}</label>}
       <div className="field__box">
+        {prefix && <span className="field__prefix">{prefix}</span>}
         <input id={id} className="field__input" type={type} inputMode={inputMode} placeholder={placeholder} value={value ?? ''} onChange={(e) => onChange?.(e.target.value)} {...rest} />
         {suffix && <span className="field__suffix">{suffix}</span>}
       </div>
@@ -121,7 +122,7 @@ export function TextArea({ label, value, onChange, placeholder, rows = 4 }) {
 }
 
 // --------------------------------------------- charge field (amount / %) ----
-export function ChargeField({ label, value, onChange, base, currency = 'GHC', showHelp = true }) {
+export function ChargeField({ label, value, onChange, base, currency = 'GHS', showHelp = true }) {
   const id = useId()
   const c = value || { mode: 'amount', value: '' }
   const help = showHelp ? chargeOther(c, base, currency) : ''

@@ -6,7 +6,7 @@ import { demoData } from '../lib/demo.js'
 import { fileToDataUrl, fmtPhone, todayISO, addDays, uid } from '../lib/util.js'
 import { Bottom, Card, Content, Screen, Section, Steps, TopBar } from './parts.jsx'
 
-export const CURRENCIES = [['GHC', 'Ghana cedi (GHC)'], ['NGN', 'Naira (NGN)'], ['KES', 'Kenya shilling (KES)'], ['XOF', 'CFA franc (XOF)'], ['USD', 'US dollar (USD)'], ['GBP', 'Pound (GBP)']]
+export const CURRENCIES = [['GHS', 'Ghana cedi (GHS ₵)'], ['NGN', 'Naira (NGN)'], ['KES', 'Kenya shilling (KES)'], ['XOF', 'CFA franc (XOF)'], ['USD', 'US dollar (USD)'], ['GBP', 'Pound (GBP)']]
 export const SWATCHES = ['#17181C', '#1F3A8A', '#0F6E54', '#B42318', '#C2620C', '#5B3FB8']
 const estMeta = (e) => `${e.kind === 'wood' ? 'Wood' : 'Roofing'}${e.site ? `, ${e.site}` : ''}`
 

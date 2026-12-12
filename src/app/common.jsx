@@ -16,7 +16,7 @@ export function useApp() {
   const followups = useMemo(() => live('followups').sort((a, b) => String(a.due).localeCompare(String(b.due))), [s.db.followups]) // eslint-disable-line
   const total = useCallback((e) => estimateTotal(e, s.settings), [s.settings])
   const projectTotal = useCallback((p) => num(p.total) || (estimates.find((e) => e.id === p.estimateId) ? total(estimates.find((e) => e.id === p.estimateId)) : 0), [estimates, total])
-  return { ...s, estimates, clients, suppliers, projects, followups, total, projectTotal, cur: s.settings.currency || 'GHC' }
+  return { ...s, estimates, clients, suppliers, projects, followups, total, projectTotal, cur: s.settings.currency || 'GHS' }
 }
 
 export function useActions() {

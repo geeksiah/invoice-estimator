@@ -37,22 +37,25 @@ Account > Backup to save a file now and then.
 
 ## 3. Shared cloud and sign-in (Supabase)
 
-One Supabase project can serve many companies; each sees only its own data.
+This copy is set up for one company, Power Roofing System. There is no public
+sign-up: people get in by invite only.
 
-1. Create a free project at https://supabase.com.
-2. SQL Editor > New query: paste everything in `supabase/schema.sql`, run it.
-3. In Netlify > Site configuration > Environment variables, add
-   `VITE_SUPABASE_URL` (the Project URL) and `VITE_SUPABASE_ANON_KEY`
-   (Supabase > Project Settings > API keys > anon public), then deploy again.
-   (With Netlify Drop, put them in `dist/config.js` instead.)
-4. Open the site, choose "Create company", and sign up. You become the owner.
-   If you already brought in the starter file on this device, it uploads.
-5. Add your staff under Settings > Team (their email). When they sign up or
-   sign in with that email, they join your company.
+- `public/config.js` holds the Supabase project URL and publishable key (safe
+  to ship; row-level security decides what each person can see).
+- The company already exists in the database, with the owner's email listed
+  under Team as Owner. New companies cannot be created from the app.
+- The owner gets an invite email (Supabase > Authentication > Users > Invite
+  user), opens the link, sets a password and fills in the company profile.
+- Staff: the owner or an admin adds their email under Settings > Team and taps
+  Invite. The `invite` Netlify function emails them a link to set a password.
+  It needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in Netlify >
+  Site configuration > Environment variables (the same ones SMS uses).
+- "Forgot password?" on the sign-in page emails a reset link.
+- In Supabase > Authentication > URL Configuration, the Site URL must be this
+  site's address so invite and reset links open the app.
 
-To stop strangers making accounts, you can turn off "Allow new users to sign
-up" in Authentication > Sign In / Providers once everyone is in; then add new
-people in Authentication > Users.
+To set this up for another company later, use a new Supabase project, run
+`supabase/schema.sql`, and change the company name and owner email.
 
 Each device keeps its own copy and syncs when online. If two people edit the
 same record while offline, the later edit wins.
