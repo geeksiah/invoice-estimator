@@ -26,7 +26,7 @@ export function useActions() {
   return {
     newRoof: (seed = {}) => { const e = save('estimates', { ...blankRoof(settings, app.estimates), ...seed }); go(`/estimate/${e.id}`); return e },
     newWood: (seed = {}) => { const e = save('estimates', { ...blankWood(settings, app.estimates), ...seed }); go(`/wood/${e.id}`); return e },
-    newClient: () => { const c = save('clients', blankClient()); go(`/client/${c.id}`); return c },
+    newClient: () => { if (window.matchMedia('(min-width: 1024px)').matches) { go('/client/new'); return null } const c = save('clients', blankClient()); go(`/client/${c.id}`); return c },
     newReminder: (seed = {}) => save('followups', { id: uid(), due: addDays(todayISO(), 1), note: 'Follow up', done: false, clientId: '', clientName: '', phone: '', estimateId: '', ...seed }),
     startProject: (est) => {
       const exist = app.projects.find((p) => p.estimateId === est.id)

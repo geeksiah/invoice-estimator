@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useApp, useActions, useDashboard, useDraft, message, links, sendSms } from '../app/common.jsx'
 import { SECTIONS, SECTION_VIEWS, useSupplier } from '../app/settings.jsx'
 import { Bar, Button, ButtonLink, Chip, ChargeField, Circle, Field, Icon, Line, ListRow, NumField, Segmented, Select, Stat, TextArea, Switch, go, initialsOf, useToast } from '../ui/kit.jsx'
-import { CLIENT_STATUSES, balanceOf, blankOption, blankProduct, blankSupplier, dueLabel, greeting, margin, money, num, paidOf, payStatus, pricesFor, roofResult, shortDate } from '../lib/model.js'
+import { CLIENT_STATUSES, balanceOf, blankClient, blankOption, blankProduct, blankSupplier, dueLabel, greeting, margin, money, num, paidOf, payStatus, pricesFor, roofResult, shortDate } from '../lib/model.js'
 import { calcWood, cuttingTotals, parseCuttingList, round2, timberFromLayout } from '../lib/calc.js'
 import { fileToDataUrl, fmtPhone, todayISO, token, uid } from '../lib/util.js'
 import { StageList, PaySheet, trackUrl } from '../mobile/project.jsx'
@@ -292,13 +292,41 @@ export function WoodEditor({ id }) {
 }
 
 // --------------------------------------------------------------- clients --
+function AddClient({ onClose }) {
+  const { save } = useApp()
+  const [f, setF] = useState({ name: '', phone: '', location: '', status: 'Talking' })
+  const [err, setErr] = useState('')
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }))
+  const submit = (e) => {
+    e.preventDefault()
+    if (!f.name.trim()) { setErr('Add a name.'); return }
+    const c = save('clients', { ...blankClient(), ...f, name: f.name.trim(), phone: f.phone.trim(), location: f.location.trim() })
+    onClose(); go(`/client/${c.id}`)
+  }
+  return (
+    <div className="d-dialog">
+      <div className="m-sheet-wrap m-sheet-wrap--dim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <form className="m-sheet" role="dialog" aria-label="Add client" style={{ gap: 20 }} onSubmit={submit} noValidate>
+          <span className="t-title-m">Add client</span>
+          <Field label="Name" value={f.name} onChange={set('name')} autoFocus />
+          <div className="d-grid"><Field label="Phone" value={f.phone} onChange={set('phone')} inputMode="tel" /><Field label="Site" value={f.location} onChange={set('location')} /></div>
+          <Select label="Status" value={f.status} onChange={set('status')} options={CLIENT_STATUSES} />
+          {err && <p className="t-small c-negative" role="alert">{err}</p>}
+          <div className="row" style={{ gap: 10, justifyContent: 'flex-end' }}><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" icon="plus">Add client</Button></div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
 export function Clients({ id }) {
-  const { clients, estimates, followups, settings, suppliers, total, cur, save } = useApp()
-  const [editing, setEditing] = useState(false)
+  const { clients, estimates, followups, settings, suppliers, total, cur, save, remove } = useApp()
+  const [editing, setEditing] = useState(false); const [adding, setAdding] = useState(id === 'new')
   const act = useActions(); const toast = useToast()
   const [q, setQ] = useState(''); const [f, setF] = useState('All')
   const rows = clients.filter((c) => (f === 'All' || c.status === f) && (!q || `${c.name} ${c.location} ${c.phone}`.toLowerCase().includes(q.toLowerCase())))
   const sel = clients.find((c) => c.id === id) || rows[0]
+  useEffect(() => { if (id === 'new') setAdding(true) }, [id])
   const lastOf = (c) => estimates.find((e) => e.clientId === c.id)
   const count = (s) => clients.filter((c) => c.status === s).length
   const [c, update] = useDraft('clients', sel?.id)
@@ -307,7 +335,7 @@ export function Clients({ id }) {
   const text = c ? message(settings, 'msgFollowup', { name: c.name }) : ''
   return (
     <Main>
-      <div className="d-header"><h1 className="t-title-l">Clients</h1><Search value={q} onChange={setQ} width={280} /><Button icon="plus" onClick={act.newClient}>Add client</Button></div>
+      <div className="d-header"><h1 className="t-title-l">Clients</h1><Search value={q} onChange={setQ} width={280} /><Button icon="plus" onClick={() => setAdding(true)}>Add client</Button></div>
       <div><Segmented fill={false} value={f} onChange={setF} options={[{ value: 'All', label: `All ${clients.length}` }, ...CLIENT_STATUSES.map((s) => ({ value: s, label: `${s} ${count(s)}` }))]} /></div>
       <div className="row" style={{ gap: 20, alignItems: 'stretch', flex: 1 }}>
         <DCard style={{ padding: 0, overflow: 'hidden', flex: 1 }}>
@@ -315,14 +343,14 @@ export function Clients({ id }) {
             <div className="tbl__head" style={{ paddingTop: 12, paddingBottom: 12 }}><span className="grow">Client</span><span className="w140">Phone</span><span className="w110">Status</span><span className="w130 right">Last estimate</span></div>
             {rows.map((x) => (
               <a key={x.id} href={`#/client/${x.id}`} className={`tbl__row ${sel?.id === x.id ? 'tbl__row--on' : ''}`} style={{ paddingTop: 12, paddingBottom: 12 }}>
-                <span className="tbl__who"><span className="avatar">{initialsOf(x.name)}</span><span className="col" style={{ minWidth: 0 }}><span className="t-body-strong trunc">{x.name}</span><span className="t-small c-secondary">{x.location}</span></span></span>
+                <span className="tbl__who"><span className="avatar">{initialsOf(x.name)}</span><span className="col" style={{ minWidth: 0 }}><span className="t-body-strong trunc">{x.name || 'No name'}</span><span className="t-small c-secondary">{x.location}</span></span></span>
                 <span className="w140 t-body c-secondary">{fmtPhone(x.phone)}</span><span className="w110"><Chip>{x.status}</Chip></span><span className="w130 right t-body-strong">{lastOf(x) ? money(total(lastOf(x))) : ''}</span>
               </a>))}
           </div>
         </DCard>
         {c && <DCard style={{ width: 380, flex: 'none', gap: 20 }}>
           <div className="row" style={{ gap: 14 }}><span className="avatar" style={{ width: 52, height: 52, font: '500 15px/22px var(--font)' }}>{initialsOf(c.name)}</span>
-            <div className="col grow" style={{ minWidth: 0 }}><span className="t-title-m trunc">{c.name}</span><span className="t-small c-secondary">{c.location}</span></div><Chip>{c.status}</Chip></div>
+            <div className="col grow" style={{ minWidth: 0 }}><span className="t-title-m trunc">{c.name || 'No name'}</span><span className="t-small c-secondary">{c.location}</span></div><Chip>{c.status}</Chip></div>
           {c.phone && <div className="row" style={{ gap: 8 }}>
             <ButtonLink href={links(settings, c.phone, text).wa} target="_blank" rel="noreferrer" size="small" icon="chat" className="grow">WhatsApp</ButtonLink>
             <ButtonLink href={links(settings, c.phone, text).tel} size="small" variant="secondary" icon="phone" className="grow">Call</ButtonLink>
@@ -332,11 +360,13 @@ export function Clients({ id }) {
           {next && <div className="col" style={{ gap: 8 }}><span className="t-small c-secondary">Next reminder</span>
             <div className="row" style={{ gap: 10, padding: '12px 14px', borderRadius: 12, background: 'var(--status-warning-bg)', color: 'var(--status-warning)' }}><span className="t-body-strong grow">{next.note}</span><span className="t-small-strong">{dueLabel(next.due) || shortDate(next.due)}</span></div></div>}
           <TextArea label="Notes" value={c.notes} onChange={(v) => update({ notes: v })} rows={3} />
-          {editing ? <><div className="d-grid"><Field label="Name" value={c.name} onChange={(v) => update({ name: v })} /><Field label="Site" value={c.location} onChange={(v) => update({ location: v })} /></div>
-            <div className="d-grid"><Field label="Phone" value={c.phone} onChange={(v) => update({ phone: v })} /><Select label="Status" value={c.status} onChange={(v) => update({ status: v })} options={CLIENT_STATUSES} /></div></>
+          {editing || !c.name ? <><div className="d-grid"><Field label="Name" value={c.name} onChange={(v) => update({ name: v })} /><Field label="Site" value={c.location} onChange={(v) => update({ location: v })} /></div>
+            <div className="d-grid"><Field label="Phone" value={c.phone} onChange={(v) => update({ phone: v })} /><Select label="Status" value={c.status} onChange={(v) => update({ status: v })} options={CLIENT_STATUSES} /></div>
+            <div className="row" style={{ justifyContent: 'space-between' }}><Button variant="ghost" size="small" icon="trash" className="c-negative" onClick={() => { if (mine.length) { toast('This client has estimates. Remove those first.'); return } remove('clients', c.id); toast('Client deleted'); go('/clients') }}>Delete client</Button>{c.name && <Button variant="secondary" size="small" icon="check" onClick={() => setEditing(false)}>Done</Button>}</div></>
             : <Button variant="ghost" size="small" icon="edit" onClick={() => setEditing(true)}>Edit details</Button>}
         </DCard>}
       </div>
+      {adding && <AddClient onClose={() => { setAdding(false); if (id === 'new') go('/clients') }} />}
     </Main>
   )
 }
