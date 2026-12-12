@@ -1,4 +1,4 @@
-// Sign-in and first-run screens (Figma: "Estimator — Auth & Onboarding").
+// Sign-in and first-run screens (Figma: "Estimator: Auth & Onboarding").
 // One company only: there is no public sign-up. The owner and staff get an
 // invite email, set a password from the link, and land in the company.
 import React, { useEffect, useRef, useState } from 'react'
@@ -27,10 +27,6 @@ export function Mark({ settings, light }) {
     </div>
   )
 }
-const InfoIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="7.2" stroke="currentColor" strokeWidth="1.5" /><path d="M9 8.2v4.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /><circle cx="9" cy="5.6" r=".9" fill="currentColor" /></svg>
-)
-const Note = ({ children }) => <div className="auth-note"><InfoIcon /><span>{children}</span></div>
 const Heading = ({ title, sub }) => (
   <div className="col" style={{ gap: 8 }}><h1 className="t-title-l">{title}</h1>{sub && <p className="t-body c-secondary">{sub}</p>}</div>
 )
@@ -43,7 +39,6 @@ function SampleEstimate() {
   return (
     <div className="auth-sample" aria-hidden="true">
       <div className="auth-sample__head"><strong>Estimate EST-0142</strong><span className="chip chip--positive">Accepted</span></div>
-      <span className="auth-sample__meta">Ama Mensah · East Legon, Accra</span>
       <hr />
       {lines.map(([l, v]) => <div key={l} className="auth-sample__line"><span>{l}</span><span>GHS {v}</span></div>)}
       <hr />
@@ -61,13 +56,9 @@ function AuthLayout({ children }) {
         <aside className="auth__brand">
           <Mark settings={settings} light />
           <div className="auth__pitch">
-            <div className="col" style={{ gap: 12 }}>
-              <h2 className="auth__headline">Quote faster. Win more roofs.</h2>
-              <p className="auth__sub">Estimates, supplier rates, PDFs and client reminders in one place — online or offline.</p>
-            </div>
+            <h2 className="auth__headline">Quote faster. Win more roofs.</h2>
             <SampleEstimate />
           </div>
-          <p className="auth__foot">{settings.name || COMPANY} · Accra, Ghana</p>
         </aside>
       )}
       <main className="auth__main">
@@ -86,7 +77,7 @@ function PasswordField({ label, value, onChange, autoComplete, help, autoFocus }
 }
 
 const strengthOf = (p) => { if (!p) return 0; let s = 0; if (p.length >= 8) s++; if (/\d/.test(p)) s++; if (/[a-z]/.test(p) && /[A-Z]/.test(p)) s++; if (/[^A-Za-z0-9]/.test(p) || p.length >= 12) s++; return s }
-const STRENGTH = ['', 'Too weak', 'Okay — add a symbol to make it stronger', 'Good password', 'Strong password']
+const STRENGTH = ['', 'Too weak', 'Okay', 'Good password', 'Strong password']
 const goodEnough = (p) => p.length >= 8 && /\d/.test(p)
 function Strength({ value }) {
   const n = strengthOf(value)
@@ -127,7 +118,7 @@ function SignIn({ onForgot, notice }) {
   return (
     <AuthLayout>
       <form className="auth__stack" onSubmit={submit} noValidate>
-        <Heading title="Welcome back" sub={`Sign in to ${COMPANY}.`} />
+        <Heading title="Welcome back" />
         <div className="col" style={{ gap: 16 }}>
           <Field label="Email" type="email" inputMode="email" autoComplete="username" value={email} onChange={setEmail} autoFocus={!email} />
           <PasswordField label="Password" autoComplete="current-password" value={password} onChange={setPassword} autoFocus={!!email} />
@@ -138,8 +129,7 @@ function SignIn({ onForgot, notice }) {
           {err && <p className="t-small c-negative" role="alert">{err}</p>}
         </div>
         <Button type="submit" size="large" block disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
-        <p className="auth-muted">Need access? Ask your admin to send you an invite.</p>
-        <Note>Clients don’t need an account — they follow their project from the link you send them.</Note>
+        <p className="auth-muted">No account? Ask your admin for an invite.</p>
       </form>
     </AuthLayout>
   )
@@ -160,7 +150,7 @@ function Forgot({ initialEmail, onBack, onSent }) {
     <AuthLayout>
       <form className="auth__stack" onSubmit={submit} noValidate>
         <button type="button" className="auth-back" onClick={onBack}><Icon name="chevronLeft" size={18} />Back to sign in</button>
-        <Heading title="Forgot your password?" sub="Enter the email you sign in with and we'll send you a link to set a new one." />
+        <Heading title="Forgot your password?" sub="We'll email you a reset link." />
         <div className="col" style={{ gap: 12 }}>
           <Field label="Email" type="email" inputMode="email" autoComplete="username" value={email} onChange={setEmail} autoFocus />
           {err && <p className="t-small c-negative" role="alert">{err}</p>}
@@ -181,10 +171,10 @@ function Sent({ email, onBack }) {
         <Badge><MailIcon /></Badge>
         <div className="col" style={{ gap: 8 }}>
           <h1 className="t-title-l">Check your email</h1>
-          <p className="t-body c-secondary">If <strong className="c-primary">{email}</strong> has an account, a reset link is on its way. It expires in 1 hour.</p>
+          <p className="t-body c-secondary">We sent a link to <strong className="c-primary">{email}</strong>.</p>
         </div>
         <Button variant="secondary" size="large" block onClick={onBack}>Back to sign in</Button>
-        <p className="auth-muted">Didn't get it? Check spam, or {wait > 0 ? <span>resend in 0:{String(wait).padStart(2, '0')}</span> : <button type="button" className="auth-link" onClick={resend}>resend the link</button>}</p>
+        <p className="auth-muted">Not there? Check spam or {wait > 0 ? <span>resend in 0:{String(wait).padStart(2, '0')}</span> : <button type="button" className="auth-link" onClick={resend}>resend the link</button>}</p>
       </div>
     </AuthLayout>
   )
@@ -195,7 +185,7 @@ export function AuthScreens() {
   const [view, setView] = useState({ name: 'in' })
   if (view.name === 'forgot') return <Forgot initialEmail={view.email} onBack={() => setView({ name: 'in' })} onSent={(email) => setView({ name: 'sent', email })} />
   if (view.name === 'sent') return <Sent email={view.email} onBack={() => setView({ name: 'in' })} />
-  return <SignIn onForgot={(email) => setView({ name: 'forgot', email })} notice={linkError ? 'That link has expired or was already used. Ask for a new invite, or reset your password.' : ''} />
+  return <SignIn onForgot={(email) => setView({ name: 'forgot', email })} notice={linkError ? 'That link has expired. Ask for a new one.' : ''} />
 }
 
 // Opened from an invite email (new person) or a reset email (forgot password).
@@ -207,8 +197,8 @@ export function SetPassword({ mode }) {
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
   const submit = async (e) => {
     e.preventDefault()
-    if (invite && !name.trim()) { setErr('Add your name so the team knows who made each estimate.'); return }
-    if (!goodEnough(pw)) { setErr('Use at least 8 characters, including a number.'); return }
+    if (invite && !name.trim()) { setErr('Add your name.'); return }
+    if (!goodEnough(pw)) { setErr('Use at least 8 characters, with a number.'); return }
     if (!invite && pw !== again) { setErr("The two passwords don't match."); return }
     setBusy(true); setErr('')
     const { error } = await supabase().auth.updateUser(invite ? { password: pw, data: { full_name: name.trim() } } : { password: pw })
@@ -221,20 +211,19 @@ export function SetPassword({ mode }) {
       <form className="auth__stack" onSubmit={submit} noValidate>
         {invite && <Badge><InviteIcon /></Badge>}
         <Heading title={invite ? `Join ${settings.name || COMPANY}` : 'Set a new password'}
-          sub={invite ? "You've been invited. Set up your login to get started." : 'Use at least 8 characters, including a number.'} />
+          sub={invite ? undefined : 'At least 8 characters, with a number.'} />
         <div className="col" style={{ gap: 16 }}>
           {invite && <Field label="Email" value={user?.email || ''} readOnly disabled className="field--locked" />}
           {invite && <Field label="Full name" value={name} onChange={setName} autoComplete="name" autoFocus />}
           <div className="col" style={{ gap: 8 }}>
             <PasswordField label={invite ? 'Create password' : 'New password'} autoComplete="new-password" value={pw} onChange={setPw} autoFocus={!invite}
-              help={invite ? 'At least 8 characters, including a number.' : undefined} />
+              help={invite ? 'At least 8 characters, with a number.' : undefined} />
             <Strength value={pw} />
           </div>
           {!invite && <PasswordField label="Confirm new password" autoComplete="new-password" value={again} onChange={setAgain} />}
           {err && <p className="t-small c-negative" role="alert">{err}</p>}
         </div>
         <Button type="submit" size="large" block disabled={busy}>{busy ? 'Saving…' : invite ? 'Join and sign in' : 'Save and sign in'}</Button>
-        {invite && <Note>Invite links expire after 24 hours. Ask your admin for a new one if this one has.</Note>}
       </form>
     </AuthLayout>
   )
@@ -245,7 +234,7 @@ export function NoAccess() {
   return (
     <AuthLayout>
       <div className="auth__stack">
-        <Heading title="You're not on the team yet" sub={`${user?.email || 'This email'} isn't on the ${COMPANY} team. Ask the owner to invite you from Settings → Team.`} />
+        <Heading title="You're not on the team yet" sub="Ask the owner for an invite."  />
         <Button variant="secondary" size="large" block onClick={signOut}>Sign out</Button>
       </div>
     </AuthLayout>
@@ -285,7 +274,7 @@ export function CompanyProfile() {
   const [err, setErr] = useState('')
   const set = (patch) => setS((x) => ({ ...x, ...patch }))
   const file = useRef(null); const saved = useRef(null)
-  const save = () => { if (!s.name.trim()) { setErr('Add your company name — it goes on every estimate.'); return } saveSettings({ ...s, name: s.name.trim(), setupDone: true }); go('/') }
+  const save = () => { if (!s.name.trim()) { setErr('Add your company name.'); return } saveSettings({ ...s, name: s.name.trim(), setupDone: true }); go('/') }
   const skip = () => { saveSettings({ setupDone: true }); go('/') }
   const bringIn = async (e) => {
     const f = e.target.files?.[0]; if (!f) return
@@ -295,7 +284,7 @@ export function CompanyProfile() {
     <div className="col" style={{ gap: 18 }}>
       <div className="auth-logo-row">
         <button type="button" className="upload upload--sm" onClick={() => file.current?.click()} aria-label={s.logo ? 'Change logo' : 'Add logo'}>{s.logo ? <img src={s.logo} alt="" /> : <Icon name="plus" size={22} />}</button>
-        <div className="col grow" style={{ gap: 2 }}><span className="t-body-strong">Company logo</span><span className="t-small c-secondary">PNG or JPG, square works best. Shown on every estimate.</span></div>
+        <div className="col grow" style={{ gap: 2 }}><span className="t-body-strong">Company logo</span><span className="t-small c-secondary">PNG or JPG</span></div>
         <Button variant="secondary" size="small" onClick={() => file.current?.click()}>{s.logo ? 'Change' : 'Upload'}</Button>
         <input ref={file} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ logo: await fileToDataUrl(f) }) }} />
       </div>
@@ -305,14 +294,14 @@ export function CompanyProfile() {
         <Select label="Currency" value={s.currency} onChange={(v) => set({ currency: v })} options={CURRENCIES.map(([value, label]) => ({ value, label }))} />
       </div>
       <Field label="Business phone" prefix={`+${s.countryCode}`} inputMode="tel" autoComplete="tel-national" placeholder="24 123 4567" value={s.phone} onChange={(v) => set({ phone: v })} />
-      <Field label="Business email" type="email" inputMode="email" placeholder={user?.email || 'info@company.com'} value={s.email} onChange={(v) => set({ email: v })} help="Clients reply to this address." />
+      <Field label="Business email" type="email" inputMode="email" placeholder={user?.email || 'info@company.com'} value={s.email} onChange={(v) => set({ email: v })} />
       <Field label="Address (optional)" placeholder="e.g. Spintex Road, Accra" value={s.address} onChange={(v) => set({ address: v })} />
       <Button variant="ghost" size="small" icon="download" onClick={() => saved.current?.click()}>Bring in a saved file</Button>
       <input ref={saved} type="file" accept=".json,application/json" hidden onChange={bringIn} />
       {err && <p className="t-small c-negative" role="alert">{err}</p>}
     </div>
   )
-  const heading = <Heading title="Set up your company profile" sub={desktop ? 'This appears on every estimate and PDF. It takes a minute, and you can change it later in Settings → Company.' : 'Shown on every estimate. You can change it later in Settings.'} />
+  const heading = <Heading title="Your company" sub="Shown on every estimate." />
   if (desktop) {
     return (
       <div className="setup">
@@ -323,7 +312,7 @@ export function CompanyProfile() {
           <div className="setup__actions"><Button variant="ghost" onClick={skip}>Skip for now</Button><Button onClick={save}>Save and continue</Button></div>
         </div>
         <div className="setup__preview">
-          <p className="setup__live"><span className="setup__dot" />Live preview — how clients see your estimates</p>
+          <p className="setup__live"><span className="setup__dot" />Preview</p>
           <Preview s={s} />
         </div>
       </div>
