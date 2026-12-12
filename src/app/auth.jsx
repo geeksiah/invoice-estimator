@@ -188,7 +188,7 @@ const USE_CODES = false
 function CodeSignIn({ initialEmail, onBack }) {
   const { sendCode, verifyCode } = useStore(); const toast = useToast()
   const [email, setEmail] = useState(initialEmail || '')
-  const [sent, setSent] = useState(false); const [code, setCode] = useState('')
+  const [sent, setSent] = useState(false); const [code, setCode] = useState(''); const [haveCode, setHaveCode] = useState(false)
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [wait, setWait] = useState(0)
   useEffect(() => { if (wait <= 0) return undefined; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t) }, [wait])
   const send = async (e) => {
@@ -206,6 +206,18 @@ function CodeSignIn({ initialEmail, onBack }) {
   }
   return (
     <AuthLayout>
+      {haveCode ? (
+        <form className="auth__stack" onSubmit={verify} noValidate>
+          <button type="button" className="auth-back" onClick={() => { setHaveCode(false); setErr('') }}><Icon name="chevronLeft" size={18} />Back</button>
+          <Heading title="Enter your code" />
+          <div className="col" style={{ gap: 16 }}>
+            <Field label="Email" type="email" inputMode="email" autoComplete="username" value={email} onChange={setEmail} autoFocus={!email} />
+            <Field label="Code" value={code} onChange={(v) => setCode(v.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" autoFocus={!!email} className="field--code" />
+            {err && <p className="t-small c-negative" role="alert">{err}</p>}
+          </div>
+          <Button type="submit" size="large" block disabled={busy}>{busy ? 'One moment…' : 'Sign in'}</Button>
+        </form>
+      ) : (
       <form className="auth__stack" onSubmit={sent ? verify : send} noValidate>
         <button type="button" className="auth-back" onClick={sent ? () => { setSent(false); setCode(''); setErr('') } : onBack}><Icon name="chevronLeft" size={18} />Back</button>
         {sent && USE_CODES && <Heading title="Enter your code" sub={<>Sent to <strong className="c-primary">{email}</strong></>} />}
@@ -218,7 +230,9 @@ function CodeSignIn({ initialEmail, onBack }) {
         </div>
         {(!sent || USE_CODES) && <Button type="submit" size="large" block disabled={busy}>{busy ? 'One moment…' : sent ? 'Sign in' : USE_CODES ? 'Send code' : 'Send link'}</Button>}
         {sent && <p className="auth-muted">Not there? Check spam or {wait > 0 ? <span>resend in 0:{String(wait).padStart(2, '0')}</span> : <button type="button" className="auth-link" onClick={() => send('again')}>resend</button>}</p>}
+        {!sent && <button type="button" className="auth-link" style={{ alignSelf: 'center' }} onClick={() => { setHaveCode(true); setErr('') }}>I have a code</button>}
       </form>
+      )}
     </AuthLayout>
   )
 }
