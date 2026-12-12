@@ -102,7 +102,7 @@ const friendly = (e) => {
 }
 
 // ------------------------------------------------------------ screens ----
-function SignIn({ onForgot, notice }) {
+function SignIn({ onForgot, onCode, notice }) {
   const { signIn } = useStore()
   const [email, setEmail] = useState(() => localStorage.getItem('auth:email') || '')
   const [password, setPassword] = useState('')
@@ -128,7 +128,10 @@ function SignIn({ onForgot, notice }) {
           </div>
           {err && <p className="t-small c-negative" role="alert">{err}</p>}
         </div>
-        <Button type="submit" size="large" block disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+        <div className="col" style={{ gap: 12 }}>
+          <Button type="submit" size="large" block disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+          <Button type="button" variant="secondary" size="large" block onClick={() => onCode(email)}>Email me a code</Button>
+        </div>
         <p className="auth-muted">No account? Ask your admin for an invite.</p>
       </form>
     </AuthLayout>
@@ -180,12 +183,52 @@ function Sent({ email, onBack }) {
   )
 }
 
+function CodeSignIn({ initialEmail, onBack }) {
+  const { sendCode, verifyCode } = useStore(); const toast = useToast()
+  const [email, setEmail] = useState(initialEmail || '')
+  const [sent, setSent] = useState(false); const [code, setCode] = useState('')
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [wait, setWait] = useState(0)
+  useEffect(() => { if (wait <= 0) return undefined; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t) }, [wait])
+  const send = async (e) => {
+    if (e && e.preventDefault) e.preventDefault()
+    if (!email.includes('@')) { setErr('Enter your email.'); return }
+    setBusy(true); setErr('')
+    try { await sendCode(email.trim()); setSent(true); setWait(30); if (e === 'again') toast('Sent again') } catch (x) { setErr(/signups not allowed|not found/i.test(x?.message || '') ? 'This email has no invite yet.' : friendly(x)) }
+    setBusy(false)
+  }
+  const verify = async (e) => {
+    e.preventDefault()
+    if (code.trim().length < 6) { setErr('Enter the code from the email.'); return }
+    setBusy(true); setErr('')
+    try { await verifyCode(email.trim(), code.trim()) } catch (x) { setErr(/expired|invalid/i.test(x?.message || '') ? 'That code is wrong or has expired.' : friendly(x)); setBusy(false) }
+  }
+  return (
+    <AuthLayout>
+      <form className="auth__stack" onSubmit={sent ? verify : send} noValidate>
+        <button type="button" className="auth-back" onClick={sent ? () => { setSent(false); setCode(''); setErr('') } : onBack}><Icon name="chevronLeft" size={18} />Back</button>
+        {sent
+          ? <Heading title="Enter your code" sub={<>Sent to <strong className="c-primary">{email}</strong></>} />
+          : <Heading title="Sign in with a code" sub="We'll email you a code." />}
+        <div className="col" style={{ gap: 12 }}>
+          {sent
+            ? <Field label="Code" value={code} onChange={(v) => setCode(v.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" autoFocus className="field--code" />
+            : <Field label="Email" type="email" inputMode="email" autoComplete="username" value={email} onChange={setEmail} autoFocus />}
+          {err && <p className="t-small c-negative" role="alert">{err}</p>}
+        </div>
+        <Button type="submit" size="large" block disabled={busy}>{busy ? 'One moment…' : sent ? 'Sign in' : 'Send code'}</Button>
+        {sent && <p className="auth-muted">Not there? Check spam or {wait > 0 ? <span>resend in 0:{String(wait).padStart(2, '0')}</span> : <button type="button" className="auth-link" onClick={() => send('again')}>resend the code</button>}</p>}
+      </form>
+    </AuthLayout>
+  )
+}
+
 export function AuthScreens() {
   const { linkError } = useStore()
   const [view, setView] = useState({ name: 'in' })
   if (view.name === 'forgot') return <Forgot initialEmail={view.email} onBack={() => setView({ name: 'in' })} onSent={(email) => setView({ name: 'sent', email })} />
   if (view.name === 'sent') return <Sent email={view.email} onBack={() => setView({ name: 'in' })} />
-  return <SignIn onForgot={(email) => setView({ name: 'forgot', email })} notice={linkError ? 'That link has expired. Ask for a new one.' : ''} />
+  if (view.name === 'code') return <CodeSignIn initialEmail={view.email} onBack={() => setView({ name: 'in' })} />
+  return <SignIn onForgot={(email) => setView({ name: 'forgot', email })} onCode={(email) => setView({ name: 'code', email })} notice={linkError ? 'That link has expired. Ask for a new one.' : ''} />
 }
 
 // Opened from an invite email (new person) or a reset email (forgot password).

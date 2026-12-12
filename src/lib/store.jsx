@@ -294,7 +294,20 @@ export function StoreProvider({ children }) {
   const signOut = async () => { await supabase()?.auth.signOut(); localStorage.removeItem('auth:role'); setUser(null) }
   const finishPasswordLink = () => { sessionStorage.setItem('auth:alive', '1'); setPasswordMode('') }
 
-  const value = { db, ready, settings, saveSettings, save, remove, list, sync, syncNow: runSync, user, authChecked, signIn, signOut, online, exportAll, importAll, member, pulled, passwordMode, linkError, finishPasswordLink }
+  // Sign in with an 8-digit code from email (no link to tap). Only people
+  // already invited can get a code; new sign-ups stay switched off.
+  const sendCode = async (email) => {
+    const { error } = await supabase().auth.signInWithOtp({ email, options: { shouldCreateUser: false } })
+    if (error) throw error
+  }
+  const verifyCode = async (email, token) => {
+    const { data, error } = await supabase().auth.verifyOtp({ email, token, type: 'email' })
+    if (error) throw error
+    sessionStorage.setItem('auth:alive', '1')
+    if (!data?.user?.user_metadata?.full_name) setPasswordMode('invite') // first time: set name and password
+  }
+
+  const value = { db, ready, settings, saveSettings, save, remove, list, sync, syncNow: runSync, user, authChecked, signIn, signOut, online, exportAll, importAll, member, pulled, passwordMode, linkError, finishPasswordLink, sendCode, verifyCode }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

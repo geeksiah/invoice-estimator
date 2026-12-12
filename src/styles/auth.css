@@ -84,3 +84,4 @@
 
 /* Field with a fixed prefix such as a country code */
 .field__prefix { flex: none; padding-right: 10px; border-right: 1px solid var(--border-strong); font: 500 15px/22px var(--font); color: var(--text-primary); }
+.field--code input { font-size: 22px; letter-spacing: 0.3em; font-variant-numeric: tabular-nums; }
