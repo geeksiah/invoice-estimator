@@ -292,12 +292,12 @@ export function StoreProvider({ children }) {
     if (!org) { await sb.auth.signOut(); throw new Error("This email isn't on the team yet. Ask the owner to invite you from Settings, Team.") }
   }
   const signOut = async () => { await supabase()?.auth.signOut(); localStorage.removeItem('auth:role'); setUser(null) }
-  const finishPasswordLink = () => { sessionStorage.setItem('auth:alive', '1'); setPasswordMode('') }
+  const finishPasswordLink = async () => { sessionStorage.setItem('auth:alive', '1'); setPasswordMode(''); const { data } = await supabase().auth.getUser(); if (data?.user) setUser(data.user) }
 
   // Sign in with an 8-digit code from email (no link to tap). Only people
   // already invited can get a code; new sign-ups stay switched off.
   const sendCode = async (email) => {
-    const { error } = await supabase().auth.signInWithOtp({ email, options: { shouldCreateUser: false } })
+    const { error } = await supabase().auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/` } })
     if (error) throw error
   }
   const verifyCode = async (email, token) => {

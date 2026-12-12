@@ -130,7 +130,7 @@ function SignIn({ onForgot, onCode, notice }) {
         </div>
         <div className="col" style={{ gap: 12 }}>
           <Button type="submit" size="large" block disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
-          <Button type="button" variant="secondary" size="large" block onClick={() => onCode(email)}>Email me a code</Button>
+          <Button type="button" variant="secondary" size="large" block onClick={() => onCode(email)}>Email me a sign-in link</Button>
         </div>
         <p className="auth-muted">No account? Ask your admin for an invite.</p>
       </form>
@@ -183,6 +183,8 @@ function Sent({ email, onBack }) {
   )
 }
 
+// Codes need editable email templates (custom SMTP in Supabase). Until then the email carries a link.
+const USE_CODES = false
 function CodeSignIn({ initialEmail, onBack }) {
   const { sendCode, verifyCode } = useStore(); const toast = useToast()
   const [email, setEmail] = useState(initialEmail || '')
@@ -206,17 +208,16 @@ function CodeSignIn({ initialEmail, onBack }) {
     <AuthLayout>
       <form className="auth__stack" onSubmit={sent ? verify : send} noValidate>
         <button type="button" className="auth-back" onClick={sent ? () => { setSent(false); setCode(''); setErr('') } : onBack}><Icon name="chevronLeft" size={18} />Back</button>
-        {sent
-          ? <Heading title="Enter your code" sub={<>Sent to <strong className="c-primary">{email}</strong></>} />
-          : <Heading title="Sign in with a code" sub="We'll email you a code." />}
+        {sent && USE_CODES && <Heading title="Enter your code" sub={<>Sent to <strong className="c-primary">{email}</strong></>} />}
+        {sent && !USE_CODES && <><Badge><MailIcon /></Badge><Heading title="Check your email" sub={<>Tap the link we sent to <strong className="c-primary">{email}</strong>, once.</>} /></>}
+        {!sent && <Heading title="Sign in by email" sub={USE_CODES ? "We'll email you a code." : "We'll email you a link."} />}
         <div className="col" style={{ gap: 12 }}>
-          {sent
-            ? <Field label="Code" value={code} onChange={(v) => setCode(v.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" autoFocus className="field--code" />
-            : <Field label="Email" type="email" inputMode="email" autoComplete="username" value={email} onChange={setEmail} autoFocus />}
+          {sent && USE_CODES && <Field label="Code" value={code} onChange={(v) => setCode(v.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" autoFocus className="field--code" />}
+          {!sent && <Field label="Email" type="email" inputMode="email" autoComplete="username" value={email} onChange={setEmail} autoFocus />}
           {err && <p className="t-small c-negative" role="alert">{err}</p>}
         </div>
-        <Button type="submit" size="large" block disabled={busy}>{busy ? 'One moment…' : sent ? 'Sign in' : 'Send code'}</Button>
-        {sent && <p className="auth-muted">Not there? Check spam or {wait > 0 ? <span>resend in 0:{String(wait).padStart(2, '0')}</span> : <button type="button" className="auth-link" onClick={() => send('again')}>resend the code</button>}</p>}
+        {(!sent || USE_CODES) && <Button type="submit" size="large" block disabled={busy}>{busy ? 'One moment…' : sent ? 'Sign in' : USE_CODES ? 'Send code' : 'Send link'}</Button>}
+        {sent && <p className="auth-muted">Not there? Check spam or {wait > 0 ? <span>resend in 0:{String(wait).padStart(2, '0')}</span> : <button type="button" className="auth-link" onClick={() => send('again')}>resend</button>}</p>}
       </form>
     </AuthLayout>
   )

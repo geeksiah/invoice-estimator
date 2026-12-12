@@ -74,6 +74,7 @@ export default function App() {
   if (cloud) {
     if (!user) return <AuthScreens />
     if (passwordMode) return <SetPassword mode={passwordMode} />
+    if (!user.user_metadata?.full_name) return <SetPassword mode="invite" /> // first sign-in by any link: set name and password
     if (!member.checked) return <Loading />
     if (!member.org) return <NoAccess />
   }
