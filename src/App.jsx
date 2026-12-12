@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
-import { cloudConfig, supabase, useStore } from './lib/store.jsx'
-import { Button, Field, go, useIsDesktop, useRoute } from './ui/kit.jsx'
+import { cloudConfig, useStore } from './lib/store.jsx'
+import { go, useIsDesktop, useRoute } from './ui/kit.jsx'
+import { AuthScreens, CompanyProfile, Loading, NoAccess, SetPassword } from './app/auth.jsx'
 import { useActions } from './app/common.jsx'
 import { TabBar, NewMenu } from './mobile/parts.jsx'
 import * as MH from './mobile/home.jsx'
@@ -9,41 +10,6 @@ import * as MP from './mobile/project.jsx'
 import * as MS from './mobile/settings.jsx'
 import { Shell } from './desktop/shell.jsx'
 import * as D from './desktop/screens.jsx'
-
-function Login() {
-  const { signIn } = useStore()
-  const [mode, setMode] = useState('in')
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [company, setCompany] = useState('')
-  const [err, setErr] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false)
-  const submit = async () => {
-    setBusy(true); setErr(''); setNote('')
-    try {
-      if (mode === 'in') await signIn(email.trim(), password)
-      else {
-        const sb = supabase()
-        const { data, error } = await sb.auth.signUp({ email: email.trim(), password, options: { data: { company: company.trim() }, emailRedirectTo: window.location.origin } })
-        if (error) throw error
-        if (!data.session) { setErr(''); setNote('Check your email and tap the link to confirm, then sign in.'); setMode('in'); setBusy(false); return }
-        await signIn(email.trim(), password)
-      }
-    } catch (e) { setErr(navigator.onLine ? e.message : 'You are offline. Connect once to sign in.') }
-    setBusy(false)
-  }
-  return (
-    <div className="login">
-      <div className="col" style={{ gap: 6 }}><h1 className="t-title-l">{mode === 'in' ? 'Sign in' : 'Create your company'}</h1><p className="t-body c-secondary">{mode === 'in' ? 'Use the email your company added.' : 'You will be the owner and can invite your team.'}</p></div>
-      <div className="col" style={{ gap: 18 }}>
-        {mode === 'up' && <Field label="Company name" value={company} onChange={setCompany} />}
-        <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="username" />
-        <Field label="Password" type="password" value={password} onChange={setPassword} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} />
-        {note && <p className="t-small c-positive">{note}</p>}
-        {err && <p className="t-small c-negative">{err}</p>}
-      </div>
-      <Button size="large" block disabled={busy || !email || !password || (mode === 'up' && !company)} onClick={submit}>{mode === 'in' ? 'Sign in' : 'Create company'}</Button>
-      <Button variant="ghost" onClick={() => setMode(mode === 'in' ? 'up' : 'in')} style={{ alignSelf: 'center' }}>{mode === 'in' ? 'New company? Create an account' : 'Have an account? Sign in'}</Button>
-    </div>
-  )
-}
 
 function Mobile({ path, seg }) {
   const [menu, setMenu] = useState(false)
@@ -94,7 +60,7 @@ function Desktop({ path, seg }) {
 export default function App() {
   const path = useRoute()
   const desktop = useIsDesktop()
-  const { ready, settings, user, authChecked, db } = useStore()
+  const { ready, settings, user, authChecked, db, member, pulled, passwordMode } = useStore()
   const seg = path.split('/').filter(Boolean)
   useEffect(() => { document.documentElement.style.setProperty('--brand-primary', settings.brandColor || '#17181C') }, [settings.brandColor])
   useEffect(() => { if (new URLSearchParams(location.search).has('frame')) document.documentElement.classList.add('frame') }, [])
@@ -104,8 +70,18 @@ export default function App() {
     return <MP.Track tk={seg[1]} local={local} settings={settings} />
   }
   if (!ready || !authChecked) return null
-  if (cloudConfig().ready && !user) return <Login />
+  const cloud = cloudConfig().ready
+  if (cloud) {
+    if (!user) return <AuthScreens />
+    if (passwordMode) return <SetPassword mode={passwordMode} />
+    if (!member.checked) return <Loading />
+    if (!member.org) return <NoAccess />
+  }
   if (seg[0] === 'demo') return <MH.DemoLoader />
-  if (!settings.setupDone) return <div className="m-app"><MH.Setup /></div>
+  if (!settings.setupDone) {
+    if (cloud && !pulled) return <Loading />
+    // Only the owner or an admin fills in the company profile; staff go straight in.
+    if (!cloud || ['Owner', 'Admin'].includes(member.role)) return <CompanyProfile />
+  }
   return desktop ? <Desktop path={path} seg={seg} /> : <Mobile path={path} seg={seg} />
 }
