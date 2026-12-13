@@ -25,7 +25,7 @@
 
   /* Dimension */
   --space-4: 4px; --space-8: 8px; --space-12: 12px; --space-16: 16px; --space-20: 20px; --space-24: 24px; --space-32: 32px; --space-40: 40px;
-  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 18px; --radius-xl: 26px; --radius-pill: 999px;
+  --radius-sm: 6px; --radius-md: 8px; --radius-lg: 10px; --radius-xl: 14px; --radius-btn: 10px; --radius-pill: 999px;
 
   /* Elevation/floating */
   --shadow-floating: 0 12px 32px -6px rgba(15, 18, 26, 0.10), 0 2px 6px 0 rgba(15, 18, 26, 0.05);

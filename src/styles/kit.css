@@ -15,7 +15,7 @@ a { color: inherit; text-decoration: none; }
 .trunc { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* Button */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: var(--radius-pill); white-space: nowrap; text-decoration: none; transition: background-color .15s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: var(--radius-btn); white-space: nowrap; text-decoration: none; transition: background-color .15s; }
 .btn svg { flex: none; }
 .btn--large { min-height: 56px; padding: 0 24px; font: 500 15px/22px var(--font); }
 .btn--medium { min-height: 44px; padding: 0 18px; font: 500 15px/22px var(--font); }
@@ -43,10 +43,10 @@ a { color: inherit; text-decoration: none; }
 .chip--info { background: var(--status-info-bg); color: var(--status-info); }
 
 /* Segmented control (track + Segment item) */
-.seg { display: flex; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: var(--bg-surface); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-lg); background: var(--bg-surface); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .seg--subtle { background: var(--bg-subtle); }
 .seg--fill .seg__item { flex: 1 1 0; }
-.seg__item { height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-secondary); font: 500 13px/18px var(--font); white-space: nowrap; }
+.seg__item { height: 34px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); font: 500 13px/18px var(--font); white-space: nowrap; }
 .seg__item--on { background: var(--bg-inverse); color: var(--text-inverse); }
 .seg--compact .seg__item { height: 30px; }
 

@@ -39,7 +39,7 @@ html.frame { --sat: 48px; } /* used when comparing with Figma, which draws a 48p
 /* bottom sheet */
 .m-sheet-wrap { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; background: var(--bg-inverse); }
 .m-sheet-wrap--dim { background: rgba(23, 24, 28, 0.55); }
-.m-sheet { max-width: 560px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; padding: 10px 20px max(34px, calc(env(safe-area-inset-bottom) + 12px)); background: var(--bg-surface); border-radius: 28px 28px 0 0; max-height: 92vh; overflow-y: auto; }
+.m-sheet { max-width: 560px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; padding: 10px 20px max(34px, calc(env(safe-area-inset-bottom) + 12px)); background: var(--bg-surface); border-radius: 16px 16px 0 0; max-height: 92vh; overflow-y: auto; }
 .m-grabber { align-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--border-strong); }
 .m-actions { display: flex; justify-content: space-between; }
 .m-actions button, .m-actions a { display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: none; padding: 0; color: var(--text-primary); font: 500 13px/18px var(--font); }
@@ -110,3 +110,18 @@ html.frame { --sat: 48px; } /* used when comparing with Figma, which draws a 48p
 .d-dialog .m-grabber { display: none; }
 .dstat { padding: 22px; }
 .login { max-width: 420px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: 24px; padding: 32px 20px; }
+
+/* Phone: one flat white page. Sections are separated by space and hairlines,
+   not by stacked cards. Figma: Mobile page, "Flat" pass. */
+.m-app { --bg-canvas: #FFFFFF; background: #FFFFFF; }
+.m-app .card { background: none; border-radius: 0; padding: 0; box-shadow: none; }
+.m-app .card--list { padding: 0; }
+.m-app .card + .card, .m-app .card + .m-section, .m-app .m-section + .card { border-top: 1px solid var(--border-default); padding-top: 24px; }
+.m-app .card--list > .lrow + .lrow, .m-app .card--list > .lrow + .lrow--pick, .m-app .card--list > .lrow--pick + .lrow { border-top: 1px solid var(--border-default); }
+.m-app .seg { background: var(--bg-subtle); }
+.m-app .seg__item--on { background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 1px 2px rgba(23,24,28,.08), 0 0 0 1px var(--border-default); }
+.m-app .stat { background: var(--bg-subtle); border-radius: var(--radius-lg); padding: 14px; }
+.m-app .circle { background: var(--bg-subtle); }
+.m-app .m-bottom { border-top: 1px solid var(--border-default); }
+.m-app .m-tabbar { border-top: 1px solid var(--border-default); }
+.m-app .card { padding-left: 0 !important; padding-right: 0 !important; }
