@@ -114,17 +114,30 @@ export function useBulk(col, rows, [one, many]) {
 // Edit one stored record with autosave.
 export function useDraft(col, id) {
   const { db, save } = useStore()
-  const stored = db[col]?.[id]
+  const stored = id ? db[col]?.[id] : undefined
   const [draft, setDraft] = useState(stored)
   const pending = useRef(null)
   const timer = useRef(null)
   const saveRef = useRef(save); saveRef.current = save
-  useEffect(() => { if (!pending.current && stored && (!draft || stored.updatedAt !== draft.updatedAt)) setDraft(stored) }, [stored]) // eslint-disable-line
-  const flush = useCallback(() => { clearTimeout(timer.current); if (pending.current) { const s = saveRef.current(col, pending.current); pending.current = null; setDraft((d) => (d && d.id === s.id ? { ...d, updatedAt: s.updatedAt } : d)) } }, [col])
-  const update = useCallback((patch) => { setDraft((d) => { const next = typeof patch === 'function' ? patch(d) : { ...d, ...patch }; pending.current = next; clearTimeout(timer.current); timer.current = setTimeout(flush, 400); return next }) }, [flush])
+  const dbRef = useRef(db); dbRef.current = db
+  // A pending edit is never written over a record that was deleted meanwhile.
+  const flush = useCallback(() => {
+    clearTimeout(timer.current)
+    const next = pending.current; pending.current = null
+    if (!next) return
+    const now = dbRef.current[col]?.[next.id]
+    if (!now || now.deleted) return
+    const s = saveRef.current(col, next)
+    setDraft((d) => (d && d.id === s.id ? { ...d, updatedAt: s.updatedAt } : d))
+  }, [col])
+  // Switching to another record (or to none) shows that record, not the last one.
+  useEffect(() => { flush(); setDraft(id ? dbRef.current[col]?.[id] : undefined) }, [col, id]) // eslint-disable-line
+  useEffect(() => { if (!pending.current && stored && (!draft || stored.id !== draft.id || stored.updatedAt !== draft.updatedAt)) setDraft(stored) }, [stored]) // eslint-disable-line
+  const update = useCallback((patch) => { setDraft((d) => { if (!d) return d; const next = typeof patch === 'function' ? patch(d) : { ...d, ...patch }; pending.current = next; clearTimeout(timer.current); timer.current = setTimeout(flush, 400); return next }) }, [flush])
   useEffect(() => () => flush(), [flush])
   useEffect(() => { const on = () => flush(); window.addEventListener('pagehide', on); return () => window.removeEventListener('pagehide', on) }, [flush])
-  return [draft && !draft.deleted ? draft : null, update, flush]
+  const live = draft && !draft.deleted && stored && !stored.deleted && draft.id === id
+  return [live ? draft : null, update, flush]
 }
 
 export function useDashboard() {

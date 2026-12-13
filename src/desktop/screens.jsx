@@ -369,9 +369,9 @@ export function Clients({ id }) {
           </div>
           {bulk.bar(f === 'Archived')}
         </DCard>
-        {c && <DCard style={{ width: 380, flex: 'none', gap: 20 }}>
+        {sel && c && <DCard style={{ width: 380, flex: 'none', gap: 20 }}>
           <div className="row" style={{ gap: 14 }}><span className="avatar" style={{ width: 52, height: 52, font: '500 15px/22px var(--font)' }}>{initialsOf(c.name)}</span>
-            <div className="col grow" style={{ minWidth: 0 }}><span className="t-title-m trunc">{c.name || 'No name'}</span><span className="t-small c-secondary">{c.location}</span></div><Chip>{c.archived ? 'Archived' : c.status}</Chip><RowMenu actions={bulk.actionsFor(c, [{ label: 'Edit details', icon: 'edit', run: () => setEditing(true) }])} /></div>
+            <div className="col grow" style={{ minWidth: 0 }}><span className="t-title-m trunc">{c.name || 'No name'}</span><span className="t-small c-secondary">{c.location}</span></div><Chip>{c.archived ? 'Archived' : c.status}</Chip><RowMenu actions={bulk.actionsFor(c, [{ label: 'Edit details', icon: 'edit', run: () => setEditing(true) }]).map((x) => (x.label === 'Delete' ? { ...x, run: async () => { if (await bulk.del([c.id])) go('/clients') } } : x))} /></div>
           {c.phone && <div className="row" style={{ gap: 8 }}>
             <ButtonLink href={links(settings, c.phone, text).wa} target="_blank" rel="noreferrer" size="small" icon="chat" className="grow">WhatsApp</ButtonLink>
             <ButtonLink href={links(settings, c.phone, text).tel} size="small" variant="secondary" icon="phone" className="grow">Call</ButtonLink>
