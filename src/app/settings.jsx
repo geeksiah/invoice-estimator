@@ -3,14 +3,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { sendSms, useApp, useDraft } from './common.jsx'
 import { Bar, Button, ChargeField, Chip, Field, Icon, NumField, Segmented, Select, Switch, TextArea, Logo, go, useToast, initialsOf } from '../ui/kit.jsx'
-import { blankProduct, money } from '../lib/model.js'
+import { DOC_TYPES, blankProduct, defaultDocType, docSettings, money } from '../lib/model.js'
 import { costFactor } from '../lib/calc.js'
 import { fileToDataUrl, safeFile, todayISO, uid } from '../lib/util.js'
 import { cloudConfig, saveCloudConfig, supabase } from '../lib/store.jsx'
 
 export const CURRENCIES = [['GHS', 'Ghana cedi (GHS ₵)'], ['NGN', 'Naira (NGN)'], ['KES', 'Kenya shilling (KES)'], ['XOF', 'CFA franc (XOF)'], ['USD', 'US dollar (USD)'], ['GBP', 'Pound (GBP)']]
 export const SWATCHES = ['#17181C', '#1F3A8A', '#0F6E54', '#B42318', '#C2620C', '#5B3FB8']
-export const SECTIONS = [['company', 'Company'], ['prices', 'Price defaults'], ['products', 'Products and items'], ['invoice', 'Invoice and terms'], ['team', 'Team'], ['messages', 'Messages and SMS'], ['backup', 'Backup']]
+export const SECTIONS = [['company', 'Company'], ['prices', 'Price defaults'], ['products', 'Products and items'], ['invoice', 'Documents'], ['team', 'Team'], ['messages', 'Messages and SMS'], ['backup', 'Backup']]
 
 const Rows = ({ desk, children }) => <div style={{ display: 'flex', flexDirection: desk ? 'row' : 'column', gap: desk ? 16 : 18 }}>{React.Children.map(children, (c) => c && <div style={{ flex: '1 1 0', minWidth: 0 }}>{c}</div>)}</div>
 export const Head = ({ title, sub }) => <div className="col" style={{ gap: 2 }}><span className="t-heading">{title}</span>{sub && <span className="t-small c-secondary">{sub}</span>}</div>
@@ -102,12 +102,20 @@ export function ProductsSection({ desk }) {
 
 export function InvoiceSection({ desk }) {
   const { settings: s, saveSettings: set } = useApp()
+  const [type, setType] = useState(() => defaultDocType(s))
+  const d = docSettings(s, type)
+  const label = DOC_TYPES.find((x) => x.value === type).label
+  const setDoc = (patch) => set({ docs: { ...(s.docs || {}), [type]: { ...d, ...patch } } })
   return (
     <>
-      <Head title="Invoice and terms" />
-      <Rows desk={desk}><Select label="Document title" value={s.docTitle} onChange={(v) => set({ docTitle: v })} options={['Invoice', 'Estimate', 'Quotation', 'Pro-forma invoice']} />
-        <NumField label="Valid for" value={s.validDays} onChange={(v) => set({ validDays: v })} suffix="days" /><Field label="Number prefix" value={s.numberPrefix} onChange={(v) => set({ numberPrefix: v })} /></Rows>
-      <TextArea label="Terms" value={s.terms} onChange={(v) => set({ terms: v })} rows={5} />
+      <Head title="Documents" sub="Pick the type each time you make one." />
+      <Segmented value={type} onChange={setType} options={DOC_TYPES} fill={!desk} label="Document type" />
+      <Rows desk={desk}><Field label="Title on PDF" value={d.title} onChange={(v) => setDoc({ title: v })} />
+        <NumField label="Valid for" value={d.validDays} onChange={(v) => setDoc({ validDays: v })} suffix="days" placeholder="No limit" /><Field label="Number prefix" value={d.prefix} onChange={(v) => setDoc({ prefix: v.toUpperCase().replace(/[^A-Z0-9]/g, '') })} /></Rows>
+      <TextArea label={`${label} terms`} value={d.terms} onChange={(v) => setDoc({ terms: v })} rows={5} />
+      <div className="row" style={{ gap: 12 }}><span className="t-body grow">New documents start as</span>
+        <div style={{ width: desk ? 220 : 170 }}><Select value={defaultDocType(s)} onChange={(v) => set({ docDefault: v })} options={DOC_TYPES} sheetTitle="New documents start as" /></div></div>
+      <Head title="Payment details" sub="Shown on every document." />
       <Rows desk={desk}><Field label="Bank" value={s.bankName} onChange={(v) => set({ bankName: v })} /><Field label="Account number" value={s.accountNumber} onChange={(v) => set({ accountNumber: v })} /></Rows>
     </>
   )

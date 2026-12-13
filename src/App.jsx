@@ -30,7 +30,7 @@ function Mobile({ path, seg }) {
   else if (a === 'reminders') page = <MH.Reminders adding={b === 'new'} />
   else if (a === 'settings') page = <MS.SettingsPage section={b} />
   else if (a === 'suppliers') page = <MS.Suppliers />
-  else if (a === 'supplier') page = <MS.Supplier key={b} id={b} />
+  else if (a === 'supplier') page = b === 'new' || c === 'edit' ? <MS.SupplierForm key={b + (c || '')} id={b} /> : <MS.Supplier key={b} id={b} />
   else page = <MH.Home />
   return (
     <div className="m-app">
@@ -50,7 +50,7 @@ function Desktop({ path, seg }) {
   else if (a === 'wood') page = <D.WoodEditor key={b} id={b} />
   else if (a === 'clients' || a === 'client') page = <D.Clients id={b} />
   else if (a === 'projects' || a === 'project') page = <D.Projects id={b} paying={c === 'pay'} />
-  else if (a === 'suppliers' || a === 'supplier') page = <D.Suppliers id={b} />
+  else if (a === 'suppliers' || a === 'supplier') page = <D.Suppliers id={b} mode={c} />
   else if (a === 'settings' || a === 'account') page = <D.Settings section={b} />
   else if (a === 'reminders') page = <main className="d-main" style={{ maxWidth: 720 }}><MH.Reminders /></main>
   else page = <D.Dashboard />

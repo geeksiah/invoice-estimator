@@ -35,6 +35,9 @@ const PATHS = {
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
   wood: '<rect x="3.5" y="6" width="17" height="4.5" rx="1"/><rect x="3.5" y="13.5" width="17" height="4.5" rx="1"/><path d="M8 6v4.5M15 13.5V18"/>',
   logout: '<path d="M14 4.5h4.5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16.5 5.5 12 10 7.5M5.5 12H15"/>',
+  more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>',
+  archive: '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1"/><path d="M5 9v10.5h14V9M10 13h4"/>',
+  restore: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/>',
   cash: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
 }
 export function Icon({ name, size = 24, className, style }) {
@@ -63,7 +66,7 @@ export const ButtonLink = ({ href, variant = 'primary', size = 'medium', icon, b
 
 // ----------------------------------------------------------------- chip ----
 const TONES = { Draft: 'neutral', Sent: 'info', Waiting: 'warning', Won: 'positive', Lost: 'negative', Talking: 'info', 'Part paid': 'warning', Paid: 'positive',
-  Active: 'info', 'On hold': 'neutral', Done: 'positive', Today: 'warning', Late: 'negative', Private: 'neutral', Owner: 'info', Staff: 'neutral', Option: 'neutral' }
+  Active: 'info', 'On hold': 'neutral', Done: 'positive', Today: 'warning', Late: 'negative', Private: 'neutral', Owner: 'info', Staff: 'neutral', Option: 'neutral', Archived: 'neutral' }
 export const Chip = ({ children, tone }) => <span className={`chip chip--${tone || TONES[children] || 'neutral'}`}>{children}</span>
 
 // ------------------------------------------------------------ segmented ----
@@ -97,20 +100,8 @@ export function Field({ label, value, onChange, prefix, suffix, type = 'text', i
   )
 }
 export const NumField = (p) => <Field inputMode="decimal" {...p} onChange={(v) => p.onChange?.(v.replace(/[^\d.,-]/g, ''))} />
-export function Select({ label, value, onChange, options, className = '' }) {
-  const id = useId()
-  return (
-    <div className={`field ${className}`}>
-      {label && <label className="field__label" htmlFor={id}>{label}</label>}
-      <div className="field__box">
-        <select id={id} className="field__input" value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-          {options.map((o) => (typeof o === 'string' ? <option key={o} value={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>))}
-        </select>
-        <Icon name="chevronDown" size={18} className="field__chevron" />
-      </div>
-    </div>
-  )
-}
+export { Select, DateField } from './pickers.jsx'
+import { Checkbox } from './pickers.jsx'
 export function TextArea({ label, value, onChange, placeholder, rows = 4 }) {
   const id = useId()
   return (
@@ -153,15 +144,17 @@ export const Line = ({ label, value, total, valueClass = '' }) => (
 )
 
 // ------------------------------------------------------------- list row ----
-export function ListRow({ href, onClick, initials, title, meta, amount, status, children }) {
+export function ListRow({ href, onClick, initials, title, meta, amount, status, children, selecting, checked, onCheck }) {
   const body = (
     <>
+      {selecting && <Checkbox checked={checked} onChange={onCheck} label={`Select ${title}`} />}
       <span className="avatar">{initials}</span>
       <span className="lrow__text"><span className="lrow__title">{title}</span>{meta && <span className="lrow__meta">{meta}</span>}</span>
       {(amount || status) && <span className="lrow__end">{amount && <span className="lrow__amount">{amount}</span>}{status && <Chip>{status}</Chip>}</span>}
       {children}
     </>
   )
+  if (selecting) return <div className="lrow lrow--pick" role="button" tabIndex={0} onClick={() => onCheck(!checked)} onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onCheck(!checked) } }}>{body}</div>
   if (href) return <a className="lrow" href={href}>{body}</a>
   if (onClick) return <button type="button" className="lrow" onClick={onClick} style={{ border: 0, background: 'none', width: '100%', textAlign: 'left', padding: '14px 0' }}>{body}</button>
   return <div className="lrow">{body}</div>

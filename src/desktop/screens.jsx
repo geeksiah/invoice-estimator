@@ -1,37 +1,44 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useApp, useActions, useDashboard, useDraft, message, links, sendSms } from '../app/common.jsx'
-import { SECTIONS, SECTION_VIEWS, useSupplier } from '../app/settings.jsx'
+import { useApp, useActions, useBulk, useDashboard, useDraft, message, links, sendSms } from '../app/common.jsx'
+import { SECTIONS, SECTION_VIEWS } from '../app/settings.jsx'
+import { STEPS, SupplierSummary, SupplierWizard, discountText } from '../app/suppliers.jsx'
 import { Bar, Button, ButtonLink, Chip, ChargeField, Circle, Field, Icon, Line, ListRow, NumField, Segmented, Select, Stat, TextArea, Switch, go, initialsOf, useToast } from '../ui/kit.jsx'
-import { CLIENT_STATUSES, balanceOf, blankClient, blankOption, blankProduct, blankSupplier, dueLabel, greeting, margin, money, num, paidOf, payStatus, pricesFor, roofResult, shortDate } from '../lib/model.js'
+import { CLIENT_STATUSES, DOC_TYPES, docLabel, docOf, balanceOf, blankClient, blankOption, blankProduct, blankSupplier, dueLabel, greeting, margin, money, num, paidOf, payStatus, pricesFor, roofResult, shortDate } from '../lib/model.js'
 import { calcWood, cuttingTotals, parseCuttingList, round2, timberFromLayout } from '../lib/calc.js'
 import { fileToDataUrl, fmtPhone, todayISO, token, uid } from '../lib/util.js'
 import { StageList, PaySheet, trackUrl } from '../mobile/project.jsx'
 import { DCard, DHead, Search } from './shell.jsx'
+import { Checkbox, DateField, MenuButton, RowMenu, useConfirm } from '../ui/pickers.jsx'
 
 const estMeta = (e) => (e.kind === 'wood' ? 'Wood' : 'Roofing')
 const supplierShort = (s) => (s?.name || 'Option').split(' ')[0]
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
 const Main = ({ children, dash }) => <main className={`d-main ${dash ? 'd-main--dash' : ''}`}>{children}</main>
 
-function EstimateTable({ rows, total, filter, setFilter, title = 'Estimates', fill }) {
+function EstimateTable({ rows, total, filter, setFilter, title = 'Estimates', fill, bulk, filters = ['All', 'Sent', 'Draft', 'Won'] }) {
+  const { settings } = useApp()
+  const archivedView = filter === 'Archived'
   return (
     <DCard style={{ padding: 0, overflow: 'hidden', flex: fill ? 1 : undefined }}>
       <div className="row" style={{ padding: '20px 24px 14px', gap: 8 }}><span className="t-heading grow">{title}</span>
-        <Segmented subtle compact fill={false} value={filter} onChange={setFilter} options={['All', 'Sent', 'Draft', 'Won']} /></div>
+        <Segmented subtle compact fill={false} value={filter} onChange={setFilter} options={filters} /></div>
       <div className="tbl">
-        <div className="tbl__head"><span className="grow">Customer</span><span className="w120">Type</span><span className="w110">Date</span><span className="w120">Status</span><span className="w130 right">Amount</span></div>
+        <div className="tbl__head">{bulk && <Checkbox checked={bulk.all} mixed={bulk.some} onChange={bulk.setAll} label="Select all" />}<span className="grow">Customer</span><span className="w130">Document</span><span className="w110">Date</span><span className="w120">Status</span><span className="w130 right">Amount</span>{bulk && <span style={{ width: 32 }} />}</div>
         {rows.map((e) => (
-          <a key={e.id} href={`#/${e.kind === 'wood' ? 'wood' : 'estimate'}/${e.id}`} className="tbl__row">
-            <span className="tbl__who"><span className="avatar">{initialsOf(e.clientName)}</span><span className="col" style={{ minWidth: 0 }}><span className="t-body-strong trunc">{e.clientName || 'No customer'}</span><span className="t-small c-secondary trunc">{e.site}</span></span></span>
-            <span className="w120 t-body c-secondary">{estMeta(e)}</span><span className="w110 t-body c-secondary">{shortDate(e.date)}</span>
+          <a key={e.id} href={`#/${e.kind === 'wood' ? 'wood' : 'estimate'}/${e.id}`} className={`tbl__row ${bulk?.has(e.id) ? 'tbl__row--on' : ''}`}>
+            {bulk && <Checkbox checked={bulk.has(e.id)} onChange={(v) => bulk.toggle(e.id, v)} label={`Select ${e.clientName || e.number}`} />}
+            <span className="tbl__who"><span className="avatar">{initialsOf(e.clientName)}</span><span className="col" style={{ minWidth: 0 }}><span className="t-body-strong trunc">{e.clientName || 'No customer'}</span><span className="t-small c-secondary trunc">{[estMeta(e), e.site].filter(Boolean).join(', ')}</span></span></span>
+            <span className="w130 col"><span className="t-body">{docLabel(e, settings)}</span><span className="t-caption c-tertiary">{e.number}</span></span><span className="w110 t-body c-secondary">{shortDate(e.date)}</span>
             <span className="w120"><Chip>{e.status}</Chip></span><span className="w130 right t-body-strong">{money(total(e))}</span>
+            {bulk && <RowMenu actions={bulk.actionsFor(e, [{ label: 'Open', icon: 'edit', run: () => go(`/${e.kind === 'wood' ? 'wood' : 'estimate'}/${e.id}`) }])} />}
           </a>))}
-        {!rows.length && <p className="t-body c-secondary" style={{ padding: 24 }}>No estimates here.</p>}
+        {!rows.length && <p className="t-body c-secondary" style={{ padding: 24 }}>{archivedView ? 'Nothing archived.' : 'No estimates here.'}</p>}
       </div>
+      {bulk && bulk.bar(archivedView)}
     </DCard>
   )
 }
-const useFilter = (estimates, q) => { const [f, setF] = useState('All'); const rows = estimates.filter((e) => (f === 'All' || e.status === f) && (!q || `${e.clientName} ${e.site} ${e.number}`.toLowerCase().includes(q.toLowerCase()))); return [rows, f, setF] }
+const useFilter = (estimates, q, archived = []) => { const [f, setF] = useState('All'); const src = f === 'Archived' ? archived : estimates; const rows = src.filter((e) => (f === 'All' || f === 'Archived' || e.status === f) && (!q || `${e.clientName} ${e.site} ${e.number}`.toLowerCase().includes(q.toLowerCase()))); return [rows, f, setF] }
 
 // ------------------------------------------------------------- dashboard --
 export function Dashboard() {
@@ -76,14 +83,17 @@ export function Dashboard() {
 }
 
 export function Estimates() {
-  const { estimates, total } = useApp()
+  const { estimates, total, archivedOf } = useApp()
   const act = useActions()
   const [q, setQ] = useState('')
-  const [rows, f, setF] = useFilter(estimates, q)
+  const archived = archivedOf('estimates')
+  const [rows, f, setF] = useFilter(estimates, q, archived)
+  const bulk = useBulk('estimates', rows, ['estimate', 'estimates'])
   return (
     <Main>
       <div className="d-header"><h1 className="t-title-l">Estimates</h1><Search value={q} onChange={setQ} width={280} /><Button variant="secondary" icon="plus" onClick={() => act.newWood()}>Wood</Button><Button icon="plus" onClick={() => act.newRoof()}>Roofing</Button></div>
-      <EstimateTable rows={rows} total={total} filter={f} setFilter={setF} title={`${rows.length} estimates`} />
+      <EstimateTable rows={rows} total={total} filter={f} setFilter={setF} title={`${rows.length} ${f === 'Archived' ? 'archived' : 'estimates'}`} bulk={bulk}
+        filters={['All', 'Draft', 'Sent', 'Won', 'Lost', { value: 'Archived', label: `Archived ${archived.length}` }]} />
     </Main>
   )
 }
@@ -92,15 +102,21 @@ export function Estimates() {
 const Cell = ({ value, onChange, right, label, className = '', money: isMoney }) => <span className={`cell ${right ? 'cell--r' : ''} ${className}`}><input aria-label={label} inputMode="decimal" value={value ?? ''} onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ''))} onBlur={() => { if (isMoney && String(value ?? '').trim()) onChange(money(num(value))) }} /></span>
 
 function EstimateHeader({ est, update, children }) {
+  const { settings } = useApp()
+  const act = useActions()
+  const bulk = useBulk('estimates', [est], ['estimate', 'estimates'])
+  const path = est.kind === 'wood' ? 'wood' : 'estimate'
+  const duplicate = () => act[est.kind === 'wood' ? 'newWood' : 'newRoof']({ ...JSON.parse(JSON.stringify(est)), id: uid(), number: undefined, status: 'Draft', archived: false, date: todayISO() })
   return (
     <div className="d-header">
       <div className="col" style={{ gap: 4 }}>
         <span className="row t-small c-secondary" style={{ gap: 6 }}><a href="#/estimates">Estimates</a><Icon name="chevronRight" size={14} className="c-tertiary" />{est.number}</span>
-        <span className="row" style={{ gap: 10 }}><h1 className="t-title-l trunc">{est.clientName || 'New estimate'}</h1>
-          <span style={{ position: 'relative', display: 'inline-flex' }}><Chip>{est.status}</Chip>
-            <select aria-label="Status" value={est.status} onChange={(e) => update({ status: e.target.value })} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}>{['Draft', 'Sent', 'Waiting', 'Won', 'Lost'].map((s) => <option key={s}>{s}</option>)}</select></span></span>
+        <span className="row" style={{ gap: 10 }}><h1 className="t-title-l trunc">{est.clientName || 'New document'}</h1>
+          <MenuButton className="pill-btn" label="Document type" value={docOf(est, settings)} onPick={(v) => act.setDocType(est, v, update)} items={DOC_TYPES} width={200}>{docLabel(est, settings)}<Icon name="chevronDown" size={14} /></MenuButton>
+          <MenuButton className="chip-btn" label="Status" value={est.status} onPick={(v) => update({ status: v })} items={['Draft', 'Sent', 'Waiting', 'Won', 'Lost']} width={180}><Chip>{est.archived ? 'Archived' : est.status}</Chip></MenuButton></span>
       </div>
       {children}
+      <RowMenu size="medium" actions={bulk.actionsFor(est, [{ label: 'Duplicate', icon: 'copy', run: duplicate }]).map((a) => (a.label === 'Delete' ? { ...a, run: async () => { if (await bulk.del([est.id])) go('/estimates') } } : a.label === 'Archive' ? { ...a, run: () => { bulk.archive([est.id]); go('/estimates') } } : a))} />
     </div>
   )
 }
@@ -112,7 +128,7 @@ function CustomerCard({ est, update }) {
       <DHead title="Customer" />
       <div className="d-grid"><div className="field"><label className="field__label" htmlFor="dcust">Name</label><div className="field__box"><input id="dcust" className="field__input" list="dclients" value={est.clientName} onChange={(e) => pick(e.target.value)} /></div><datalist id="dclients">{clients.map((c) => <option key={c.id} value={c.name} />)}</datalist></div>
         <Field label="Phone" value={est.phone} onChange={(v) => update({ phone: v })} /></div>
-      <div className="d-grid"><Field label="Site" value={est.site} onChange={(v) => update({ site: v })} /><Field label="Date" type="date" value={est.date} onChange={(v) => update({ date: v })} /></div>
+      <div className="d-grid"><Field label="Site" value={est.site} onChange={(v) => update({ site: v })} /><DateField label="Date" value={est.date} onChange={(v) => update({ date: v })} /></div>
     </DCard>
   )
 }
@@ -122,7 +138,7 @@ export function RoofEditor({ id }) {
   const act = useActions()
   const [est, update, flush] = useDraft('estimates', id)
   const [paste, setPaste] = useState(null)
-  const [adding, setAdding] = useState('')
+  // (add-item menu keeps no state)
   if (!est) return <Main><p className="t-body c-secondary">This estimate is no longer here.</p></Main>
   const profiles = settings.profiles || []
   const oi = Math.min(est.activeOption || 0, est.options.length - 1)
@@ -144,7 +160,6 @@ export function RoofEditor({ id }) {
   return (
     <Main>
       <EstimateHeader est={est} update={update}>
-        <Button variant="secondary" icon="copy" onClick={() => act.newRoof({ ...JSON.parse(JSON.stringify(est)), id: uid(), number: undefined, status: 'Draft' })}>Duplicate</Button>
         <Button variant="secondary" icon="eye" onClick={() => { flush(); act.pdfRoof(est) }}>Preview</Button>
         <Button icon="download" onClick={() => { flush(); act.pdfRoof(est, est.options.length > 1 ? 'all' : 'one') }}>Download PDF</Button>
       </EstimateHeader>
@@ -174,8 +189,8 @@ export function RoofEditor({ id }) {
           </DCard>
           <DCard>
             <DHead title="Items">
-              <select className="btn btn--ghost btn--small" value={adding} aria-label="Add item" onChange={(e) => { const c = e.target.value; if (c) update((x) => ({ ...x, qty: { ...x.qty, [c]: '1' } })); setAdding('') }}>
-                <option value="">+ Add item</option>{settings.items.filter((it) => !num(est.qty?.[it.code])).map((it) => <option key={it.code} value={it.code}>{it.name}</option>)}</select>
+              <MenuButton className="btn btn--ghost btn--small" label="Add item" align="end" width={240} onPick={(c) => update((x) => ({ ...x, qty: { ...x.qty, [c]: '1' } }))}
+                items={settings.items.filter((it) => !num(est.qty?.[it.code])).map((it) => ({ value: it.code, label: it.name }))}><Icon name="plus" size={16} /><span>Add item</span></MenuButton>
             </DHead>
             <div className="etbl__head"><span className="grow">Item</span><span className="w110">Unit</span><span className="w90 right">Qty</span><span className="w110 right">Price</span><span className="w110 right">Amount</span></div>
             {usedItems.map((it) => (
@@ -320,12 +335,14 @@ function AddClient({ onClose }) {
 }
 
 export function Clients({ id }) {
-  const { clients, estimates, followups, settings, suppliers, total, cur, save, remove } = useApp()
+  const { clients, estimates, followups, settings, suppliers, total, cur, archivedOf } = useApp()
   const [editing, setEditing] = useState(false); const [adding, setAdding] = useState(id === 'new')
   const act = useActions(); const toast = useToast()
   const [q, setQ] = useState(''); const [f, setF] = useState('All')
-  const rows = clients.filter((c) => (f === 'All' || c.status === f) && (!q || `${c.name} ${c.location} ${c.phone}`.toLowerCase().includes(q.toLowerCase())))
-  const sel = clients.find((c) => c.id === id) || rows[0]
+  const archived = archivedOf('clients')
+  const rows = (f === 'Archived' ? archived : clients).filter((c) => (f === 'All' || f === 'Archived' || c.status === f) && (!q || `${c.name} ${c.location} ${c.phone}`.toLowerCase().includes(q.toLowerCase())))
+  const bulk = useBulk('clients', rows, ['client', 'clients'])
+  const sel = rows.find((c) => c.id === id) || clients.find((c) => c.id === id) || archived.find((c) => c.id === id) || rows[0]
   useEffect(() => { if (id === 'new') setAdding(true) }, [id])
   const lastOf = (c) => estimates.find((e) => e.clientId === c.id)
   const count = (s) => clients.filter((c) => c.status === s).length
@@ -336,21 +353,25 @@ export function Clients({ id }) {
   return (
     <Main>
       <div className="d-header"><h1 className="t-title-l">Clients</h1><Search value={q} onChange={setQ} width={280} /><Button icon="plus" onClick={() => setAdding(true)}>Add client</Button></div>
-      <div><Segmented fill={false} value={f} onChange={setF} options={[{ value: 'All', label: `All ${clients.length}` }, ...CLIENT_STATUSES.map((s) => ({ value: s, label: `${s} ${count(s)}` }))]} /></div>
+      <div><Segmented fill={false} value={f} onChange={setF} options={[{ value: 'All', label: `All ${clients.length}` }, ...CLIENT_STATUSES.map((s) => ({ value: s, label: `${s} ${count(s)}` })), { value: 'Archived', label: `Archived ${archived.length}` }]} /></div>
       <div className="row" style={{ gap: 20, alignItems: 'stretch', flex: 1 }}>
         <DCard style={{ padding: 0, overflow: 'hidden', flex: 1 }}>
           <div className="tbl">
-            <div className="tbl__head" style={{ paddingTop: 12, paddingBottom: 12 }}><span className="grow">Client</span><span className="w140">Phone</span><span className="w110">Status</span><span className="w130 right">Last estimate</span></div>
+            <div className="tbl__head" style={{ paddingTop: 12, paddingBottom: 12 }}><Checkbox checked={bulk.all} mixed={bulk.some} onChange={bulk.setAll} label="Select all" /><span className="grow">Client</span><span className="w140">Phone</span><span className="w110">Status</span><span className="w130 right">Last estimate</span><span style={{ width: 32 }} /></div>
             {rows.map((x) => (
-              <a key={x.id} href={`#/client/${x.id}`} className={`tbl__row ${sel?.id === x.id ? 'tbl__row--on' : ''}`} style={{ paddingTop: 12, paddingBottom: 12 }}>
+              <a key={x.id} href={`#/client/${x.id}`} className={`tbl__row ${sel?.id === x.id || bulk.has(x.id) ? 'tbl__row--on' : ''}`} style={{ paddingTop: 12, paddingBottom: 12 }}>
+                <Checkbox checked={bulk.has(x.id)} onChange={(v) => bulk.toggle(x.id, v)} label={`Select ${x.name || 'client'}`} />
                 <span className="tbl__who"><span className="avatar">{initialsOf(x.name)}</span><span className="col" style={{ minWidth: 0 }}><span className="t-body-strong trunc">{x.name || 'No name'}</span><span className="t-small c-secondary">{x.location}</span></span></span>
                 <span className="w140 t-body c-secondary">{fmtPhone(x.phone)}</span><span className="w110"><Chip>{x.status}</Chip></span><span className="w130 right t-body-strong">{lastOf(x) ? money(total(lastOf(x))) : ''}</span>
+                <RowMenu actions={bulk.actionsFor(x)} />
               </a>))}
+            {!rows.length && <p className="t-body c-secondary" style={{ padding: 24 }}>{f === 'Archived' ? 'Nothing archived.' : 'No clients here.'}</p>}
           </div>
+          {bulk.bar(f === 'Archived')}
         </DCard>
         {c && <DCard style={{ width: 380, flex: 'none', gap: 20 }}>
           <div className="row" style={{ gap: 14 }}><span className="avatar" style={{ width: 52, height: 52, font: '500 15px/22px var(--font)' }}>{initialsOf(c.name)}</span>
-            <div className="col grow" style={{ minWidth: 0 }}><span className="t-title-m trunc">{c.name || 'No name'}</span><span className="t-small c-secondary">{c.location}</span></div><Chip>{c.status}</Chip></div>
+            <div className="col grow" style={{ minWidth: 0 }}><span className="t-title-m trunc">{c.name || 'No name'}</span><span className="t-small c-secondary">{c.location}</span></div><Chip>{c.archived ? 'Archived' : c.status}</Chip><RowMenu actions={bulk.actionsFor(c, [{ label: 'Edit details', icon: 'edit', run: () => setEditing(true) }])} /></div>
           {c.phone && <div className="row" style={{ gap: 8 }}>
             <ButtonLink href={links(settings, c.phone, text).wa} target="_blank" rel="noreferrer" size="small" icon="chat" className="grow">WhatsApp</ButtonLink>
             <ButtonLink href={links(settings, c.phone, text).tel} size="small" variant="secondary" icon="phone" className="grow">Call</ButtonLink>
@@ -362,7 +383,7 @@ export function Clients({ id }) {
           <TextArea label="Notes" value={c.notes} onChange={(v) => update({ notes: v })} rows={3} />
           {editing || !c.name ? <><div className="d-grid"><Field label="Name" value={c.name} onChange={(v) => update({ name: v })} /><Field label="Site" value={c.location} onChange={(v) => update({ location: v })} /></div>
             <div className="d-grid"><Field label="Phone" value={c.phone} onChange={(v) => update({ phone: v })} /><Select label="Status" value={c.status} onChange={(v) => update({ status: v })} options={CLIENT_STATUSES} /></div>
-            <div className="row" style={{ justifyContent: 'space-between' }}><Button variant="ghost" size="small" icon="trash" className="c-negative" onClick={() => { if (mine.length) { toast('This client has estimates. Remove those first.'); return } remove('clients', c.id); toast('Client deleted'); go('/clients') }}>Delete client</Button>{c.name && <Button variant="secondary" size="small" icon="check" onClick={() => setEditing(false)}>Done</Button>}</div></>
+            <div className="row" style={{ justifyContent: 'space-between' }}><Button variant="ghost" size="small" icon="trash" className="c-negative" onClick={async () => { if (await bulk.del([c.id], mine.length ? `Their ${mine.length} estimates stay.` : undefined)) go('/clients') }}>Delete client</Button>{c.name && <Button variant="secondary" size="small" icon="check" onClick={() => setEditing(false)}>Done</Button>}</div></>
             : <Button variant="ghost" size="small" icon="edit" onClick={() => setEditing(true)}>Edit details</Button>}
         </DCard>}
       </div>
@@ -373,9 +394,13 @@ export function Clients({ id }) {
 
 // -------------------------------------------------------------- projects --
 export function Projects({ id, paying }) {
-  const { projects, settings, projectTotal, cur } = useApp()
+  const { projects, settings, projectTotal, cur, archivedOf } = useApp()
   const act = useActions(); const toast = useToast()
-  const sel = projects.find((p) => p.id === id) || projects[0]
+  const [f, setF] = useState('Active')
+  const archived = archivedOf('projects')
+  const list = f === 'Archived' ? archived : projects
+  const bulk = useBulk('projects', list, ['project', 'projects'])
+  const sel = list.find((p) => p.id === id) || projects.find((p) => p.id === id) || archived.find((p) => p.id === id) || list[0]
   const [p, update] = useDraft('projects', sel?.id)
   const [text, setText] = useState('')
   const total = p ? projectTotal(p) : 0
@@ -384,19 +409,25 @@ export function Projects({ id, paying }) {
   return (
     <Main>
       <div className="d-header"><h1 className="t-title-l">Projects</h1></div>
+      <div><Segmented fill={false} value={f} onChange={setF} options={[{ value: 'Active', label: `All ${projects.length}` }, { value: 'Archived', label: `Archived ${archived.length}` }]} /></div>
       <div className="row" style={{ gap: 20, alignItems: 'flex-start' }}>
-        <DCard style={{ padding: 12, width: 340, flex: 'none', gap: 4 }}>
-          {projects.map((x) => { const done = x.stages.filter((s) => s.done).length; const ps = payStatus({ ...x, total: projectTotal(x) }); return (
-            <a key={x.id} href={`#/project/${x.id}`} className="col" style={{ gap: 8, padding: 12, borderRadius: 12, background: sel?.id === x.id ? 'var(--bg-subtle)' : 'none' }}>
+        <DCard style={{ padding: 12, width: 360, flex: 'none', gap: 4 }}>
+          {list.length > 0 && <div className="row t-small c-secondary" style={{ gap: 12, padding: '4px 12px 8px' }}><Checkbox checked={bulk.all} mixed={bulk.some} onChange={bulk.setAll} label="Select all" /><span className="grow">{bulk.count ? `${bulk.count} selected` : 'Select'}</span></div>}
+          {list.map((x) => { const done = x.stages.filter((s) => s.done).length; const ps = payStatus({ ...x, total: projectTotal(x) }); return (
+            <a key={x.id} href={`#/project/${x.id}`} className="row" style={{ gap: 12, padding: 12, borderRadius: 12, alignItems: 'flex-start', background: sel?.id === x.id || bulk.has(x.id) ? 'var(--bg-subtle)' : 'none' }}>
+              <span style={{ paddingTop: 2 }}><Checkbox checked={bulk.has(x.id)} onChange={(v) => bulk.toggle(x.id, v)} label={`Select ${x.clientName}`} /></span>
+              <span className="col grow" style={{ gap: 8, minWidth: 0 }}>
               <span className="row" style={{ gap: 8 }}><span className="t-body-strong grow trunc">{x.clientName}</span>{ps ? <Chip>{ps}</Chip> : <Chip>{x.status}</Chip>}</span>
               <span className="t-small c-secondary">{x.title}, {done} of {x.stages.length} done</span>
               <span className="bar" style={{ height: 6 }}><span style={{ width: `${(done / (x.stages.length || 1)) * 100}%`, background: 'var(--text-primary)' }} /></span>
+              </span>
             </a>) })}
-          {!projects.length && <p className="t-body c-secondary" style={{ padding: 12 }}>Projects start when a customer accepts an estimate.</p>}
+          {!list.length && <p className="t-body c-secondary" style={{ padding: 12 }}>{f === 'Archived' ? 'Nothing archived.' : 'Projects start when a customer accepts an estimate.'}</p>}
+          {bulk.bar(f === 'Archived')}
         </DCard>
         {p && <div className="col grow" style={{ gap: 20 }}>
           <DCard style={{ gap: 10 }}>
-            <div className="row" style={{ gap: 10 }}><span className="t-title-m grow">{p.title}</span><Chip>{p.status}</Chip></div>
+            <div className="row" style={{ gap: 10 }}><span className="t-title-m grow">{p.title}</span><Chip>{p.archived ? 'Archived' : p.status}</Chip><RowMenu actions={bulk.actionsFor(p)} /></div>
             <span className="t-small c-secondary">{p.clientName}</span>
           </DCard>
           <div className="d-grid" style={{ alignItems: 'flex-start' }}>
@@ -434,57 +465,77 @@ export function Projects({ id, paying }) {
 }
 
 // ------------------------------------------------------------- suppliers --
-export function Suppliers({ id }) {
-  const { suppliers, settings, save, remove, cur } = useApp()
-  const sel = suppliers.find((s) => s.id === id) || suppliers[0]
-  const { s, update, setTax, setProduct, acc, setAcc, factor } = useSupplier(sel?.id)
-  const profiles = settings.profiles || []
+// List with selection, a detail page, and a 4-step dialog to add or edit.
+function SupplierDialog({ initial, onClose, onDone }) {
+  return (
+    <div className="d-dialog">
+      <div className="m-sheet-wrap m-sheet-wrap--dim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <SupplierWizard initial={initial} desk onDone={onDone}>{(w) => (
+          <form className="m-sheet wiz" role="dialog" aria-label={w.editing ? 'Edit supplier' : 'Add supplier'} onSubmit={(e) => { e.preventDefault(); w.next() }} noValidate>
+            <div className="row" style={{ gap: 12 }}><span className="t-title-m grow">{w.editing ? 'Edit supplier' : 'Add supplier'}</span><span className="t-small c-secondary">Step {w.step + 1} of {STEPS.length}, {w.title}</span></div>
+            {w.bars}
+            <div className="col wiz__body" style={{ gap: 18 }}>{w.body}</div>
+            <div className="row" style={{ gap: 10 }}>
+              {w.editing && <Button type="button" variant="ghost" onClick={w.save}>Save now</Button>}
+              <span className="grow" />
+              {w.back ? <Button type="button" variant="ghost" onClick={w.back}>Back</Button> : <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>}
+              <Button type="submit">{w.nextLabel}</Button></div>
+          </form>)}
+        </SupplierWizard>
+      </div>
+    </div>
+  )
+}
+
+export function Suppliers({ id, mode }) {
+  const { suppliers, archivedOf, db, save } = useApp()
+  const [f, setF] = useState('All'); const [q, setQ] = useState('')
+  const archived = archivedOf('suppliers')
+  const rows = (f === 'Archived' ? archived : suppliers).filter((x) => !q || `${x.name} ${x.contact || ''} ${x.location || ''}`.toLowerCase().includes(q.toLowerCase()))
+  const bulk = useBulk('suppliers', rows, ['supplier', 'suppliers'])
+  const s = id && id !== 'new' ? db.suppliers?.[id] : null
+  const duplicate = (x) => { const c = save('suppliers', { ...JSON.parse(JSON.stringify(x)), id: uid(), name: `${x.name} copy`, archived: false }); go(`/supplier/${c.id}`) }
+  const menu = (x, open = true) => bulk.actionsFor(x, [open && { label: 'Open', icon: 'eye', run: () => go(`/supplier/${x.id}`) }, { label: 'Edit', icon: 'edit', run: () => go(`/supplier/${x.id}/edit`) }, { label: 'Duplicate', icon: 'copy', run: () => duplicate(x) }].filter(Boolean))
+  if (s && !s.deleted) {
+    const sum = SupplierSummary({ s, desk: true, Card: ({ children }) => <DCard style={{ gap: 2 }}>{children}</DCard>, Head: ({ title }) => <DHead title={title} /> })
+    return (
+      <Main>
+        <div className="d-header">
+          <div className="col" style={{ gap: 4 }}>
+            <span className="row t-small c-secondary" style={{ gap: 6 }}><a href="#/suppliers">Suppliers</a><Icon name="chevronRight" size={14} className="c-tertiary" />{s.name}</span>
+            <span className="row" style={{ gap: 10 }}><h1 className="t-title-l trunc">{s.name || 'No name'}</h1>{s.archived && <Chip>Archived</Chip>}</span>
+          </div>
+          <Button variant="secondary" icon="edit" onClick={() => go(`/supplier/${s.id}/edit`)}>Edit</Button>
+          <RowMenu size="medium" actions={menu(s, false).map((a) => (a.label === 'Delete' ? { ...a, run: async () => { if (await bulk.del([s.id])) go('/suppliers') } } : a))} />
+        </div>
+        <div className="row" style={{ gap: 20, alignItems: 'flex-start' }}>
+          <div className="col grow" style={{ gap: 20, minWidth: 0 }}>{sum.sheets}{sum.accs}</div>
+          <div className="col" style={{ gap: 20, width: 340, flex: 'none' }}>{sum.contact}{sum.taxes}</div>
+        </div>
+        {mode === 'edit' && <SupplierDialog initial={s} onClose={() => go(`/supplier/${s.id}`)} onDone={() => go(`/supplier/${s.id}`)} />}
+      </Main>
+    )
+  }
   return (
     <Main>
-      <div className="d-header"><h1 className="t-title-l">Suppliers</h1><Button icon="plus" onClick={() => { const n = save('suppliers', blankSupplier()); go(`/supplier/${n.id}`) }}>Add supplier</Button></div>
-      <div className="row" style={{ gap: 20, alignItems: 'stretch' }}>
-        <DCard style={{ padding: 12, width: 300, flex: 'none', gap: 4, justifyContent: 'flex-start' }}>
-          {suppliers.map((x) => <a key={x.id} href={`#/supplier/${x.id}`} className="row" style={{ gap: 12, padding: 12, borderRadius: 12, background: sel?.id === x.id ? 'var(--bg-subtle)' : 'none' }}>
-            <span className="avatar" style={{ width: 36, height: 36, font: '500 12px/16px var(--font)', background: sel?.id === x.id ? 'var(--bg-surface)' : undefined }}>{initialsOf(x.name)}</span>
-            <span className="col" style={{ minWidth: 0 }}><span className="t-body-strong trunc">{x.name || 'New supplier'}</span><span className="t-small c-secondary">{plural((x.products || []).length, 'profile')}, {plural((x.accessories || []).length, 'item')}</span></span></a>)}
-        </DCard>
-        {s && <div className="col grow" style={{ gap: 20 }}>
-          <DCard style={{ gap: 24 }}>
-            <div className="d-card__head" style={{ paddingBottom: 0 }}><input aria-label="Supplier name" className="t-heading" value={s.name} onChange={(e) => update({ name: e.target.value })} placeholder="Supplier name" style={{ border: 0, outline: 0, background: 'none', padding: 0, flex: 1 }} />
-              <Button variant="ghost" size="small" icon="trash" onClick={() => { if (confirm('Delete this supplier?')) { remove('suppliers', s.id); go('/suppliers') } }}>Delete</Button></div>
-            <div className="d-grid">
-              <NumField label="Discount" value={s.tax.discountPct} onChange={(v) => setTax({ discountPct: v })} suffix="%" />
-              <Select label="Taken" value={s.tax.discountTiming} onChange={(v) => setTax({ discountTiming: v })} options={[{ value: 'beforeTax', label: 'Before tax' }, { value: 'afterTax', label: 'After tax' }]} />
-              {(s.tax.levies || []).map((l, i) => <NumField key={i} label={l.name || 'Levy'} value={l.pct} onChange={(v) => setTax({ levies: s.tax.levies.map((x, j) => (j === i ? { ...x, pct: v } : x)) })} suffix="%" />)}
-              <NumField label="VAT" value={s.tax.vatPct} onChange={(v) => setTax({ vatPct: v })} suffix="%" />
-            </div>
-            <div className="row" style={{ gap: 12 }}><span className="t-small c-secondary grow">Each {cur} 1.00 of list price costs {cur} {factor.toFixed(2)} after discount and tax.</span>
-              <Button variant="ghost" size="small" icon="plus" onClick={() => { const name = prompt('Levy name, for example NHIL'); if (name) setTax({ levies: [...(s.tax.levies || []), { name, pct: '' }] }) }}>Add levy</Button></div>
-          </DCard>
-          <DCard>
-            <DHead title="Sheet profiles"><Button variant="ghost" size="small" icon="plus" onClick={() => update((x) => ({ ...x, products: [...(x.products || []), blankProduct(settings)] }))}>Add</Button></DHead>
-            <div className="etbl__head"><span className="grow">Profile</span><span className="w120">Type</span><span className="w100">Thickness</span><span className="w110 right">Cost / m</span><span className="w110 right">Price / m</span><span className="w150">Warranty</span></div>
-            {(s.products || []).map((p, i) => (
-              <div key={p.id} className="etbl__row">
-                <span className="grow"><input aria-label="Profile name" value={p.name} onChange={(e) => setProduct(i, { name: e.target.value })} className="t-body-strong" style={{ border: 0, outline: 0, background: 'none', width: '100%', padding: 0 }} /></span>
-                <select className="cell w120" aria-label="Profile type" value={p.profileKey} onChange={(e) => setProduct(i, { profileKey: e.target.value })} style={{ border: 0 }}>{profiles.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</select>
-                <span className="cell w100"><input aria-label="Thickness" value={p.thickness} onChange={(e) => setProduct(i, { thickness: e.target.value })} /></span>
-                <Cell money className="w110" right label="Cost per metre" value={p.costRate} onChange={(v) => setProduct(i, { costRate: v })} />
-                <Cell money className="w110" right label="Price per metre" value={p.sellRate} onChange={(v) => setProduct(i, { sellRate: v })} />
-                <span className="cell w150"><input aria-label="Warranty" value={p.warranty} onChange={(e) => setProduct(i, { warranty: e.target.value })} /></span>
-              </div>))}
-          </DCard>
-          <DCard>
-            <DHead title="Accessories" />
-            <div className="etbl__head"><span className="grow">Item</span><span className="w100 right">Piece (m)</span><span className="w110 right">Cost / m</span><span className="w120 right">Price / piece</span></div>
-            {settings.items.filter((it) => it.fromSupplier).map((it) => { const a = acc(it.code); return (
-              <div key={it.code} className="etbl__row"><span className="grow t-body-strong">{it.name}</span>
-                <Cell className="w100" right label={`${it.name} piece length`} value={a.lengthM} onChange={(v) => setAcc(it.code, { lengthM: v })} />
-                <Cell money className="w110" right label={`${it.name} cost`} value={a.costRate} onChange={(v) => setAcc(it.code, { costRate: v })} />
-                <Cell money className="w120" right label={`${it.name} price`} value={a.sellPrice} onChange={(v) => setAcc(it.code, { sellPrice: v })} /></div>) })}
-          </DCard>
-        </div>}
-      </div>
+      <div className="d-header"><h1 className="t-title-l">Suppliers</h1><Search value={q} onChange={setQ} width={280} /><Button icon="plus" onClick={() => go('/supplier/new')}>Add supplier</Button></div>
+      <div><Segmented fill={false} value={f} onChange={(v) => { setF(v); bulk.clear() }} options={[{ value: 'All', label: `All ${suppliers.length}` }, { value: 'Archived', label: `Archived ${archived.length}` }]} /></div>
+      <DCard style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="tbl">
+          <div className="tbl__head"><Checkbox checked={bulk.all} mixed={bulk.some} onChange={bulk.setAll} label="Select all" /><span className="grow">Supplier</span><span className="w140">Phone</span><span className="w150">Discount</span><span className="w100 right">Sheets</span><span className="w110 right">Accessories</span><span style={{ width: 32 }} /></div>
+          {rows.map((x) => (
+            <a key={x.id} href={`#/supplier/${x.id}`} className={`tbl__row ${bulk.has(x.id) ? 'tbl__row--on' : ''}`}>
+              <Checkbox checked={bulk.has(x.id)} onChange={(v) => bulk.toggle(x.id, v)} label={`Select ${x.name}`} />
+              <span className="tbl__who"><span className="avatar">{initialsOf(x.name)}</span><span className="col" style={{ minWidth: 0 }}><span className="t-body-strong trunc">{x.name || 'No name'}</span><span className="t-small c-secondary trunc">{[x.contact, x.location].filter(Boolean).join(', ')}</span></span></span>
+              <span className="w140 t-body c-secondary">{fmtPhone(x.phone)}</span><span className="w150 t-body c-secondary">{discountText(x.tax)}</span>
+              <span className="w100 right t-body">{(x.products || []).length}</span><span className="w110 right t-body">{(x.accessories || []).filter((a) => a.sellPrice !== '' || a.costRate !== '').length}</span>
+              <RowMenu actions={menu(x)} />
+            </a>))}
+          {!rows.length && <p className="t-body c-secondary" style={{ padding: 24 }}>{f === 'Archived' ? 'Nothing archived.' : q ? 'No suppliers match.' : 'Add each supplier with their rates.'}</p>}
+        </div>
+        {bulk.bar(f === 'Archived')}
+      </DCard>
+      {id === 'new' && <SupplierDialog onClose={() => go('/suppliers')} onDone={(n) => go(`/supplier/${n.id}`)} />}
     </Main>
   )
 }

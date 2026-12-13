@@ -5,7 +5,7 @@
 // own settings.
 import { jsPDF } from 'jspdf'
 import { calcWood, cuttingTotals, money, num, round2 } from './calc.js'
-import { roofResult, paidOf, balanceOf } from './model.js'
+import { roofResult, paidOf, balanceOf, docOf, docSettings, docTitle } from './model.js'
 import { addDays, fmtPhone, loadImage, safeFile } from './util.js'
 import regular from '../assets/fonts/Geist-Regular.ttf?inline'
 import medium from '../assets/fonts/Geist-Medium.ttf?inline'
@@ -198,14 +198,15 @@ function payPlan(s, total, cur, first, second) {
   const plan = pct > 0 && pct < 100 ? (() => { const dep = round2(total * pct / 100); return [[`${pct}% deposit`, first, `${cur} ${money(dep)}`], ['Balance', second, `${cur} ${money(total - dep)}`]] })() : []
   return { plan, bank: bank ? `Bank: ${bank}` : '' }
 }
-const dateRows = (est, s) => [['Issued', longDate(est.date)], ['Valid until', longDate(addDays(est.date, num(s.validDays) || 14))]]
+const validOf = (est, s) => num(docSettings(s, docOf(est, s)).validDays)
+const dateRows = (est, s) => [['Issued', longDate(est.date)], ...(validOf(est, s) ? [['Valid until', longDate(addDays(est.date, validOf(est, s)))]] : [])]
 
 function roofPage(doc, est, opt, s, logo, i, n) {
   const brand = rgb(s.brandColor); const cur = s.currency || 'GHS'
   const r = roofResult(est, opt, s); const inv = r.invoice
   const cut = cuttingTotals(est.lengths, opt.profileKey)
-  const draw = { head: () => header(doc, s, logo, s.docTitle || 'Invoice', est.number || '') }
-  let y = header(doc, s, logo, s.docTitle || 'Invoice', est.number || '') + 36
+  const draw = { head: () => header(doc, s, logo, docTitle(est, s), est.number || '') }
+  let y = header(doc, s, logo, docTitle(est, s), est.number || '') + 36
   y = hero(doc, y, n > 1 ? `Option ${i + 1} of ${n}, amount due` : 'Amount due', `${cur} ${money(inv.total)}`, dateRows(est, s)) + 22
   y = cards(doc, y, [
     { title: 'Billed to', lines: [est.clientName || 'Customer', est.site, fmtPhone(est.phone)] },
@@ -217,7 +218,7 @@ function roofPage(doc, est, opt, s, logo, i, n) {
   if (inv.transport) lines.push(['Transport', money(inv.transport)])
   if (inv.discount) lines.push(['Discount', `-${money(inv.discount)}`])
   y = summary(doc, y, { lines, total: inv.total, cur, brand, ...payPlan(s, inv.total, cur, 'Before production', 'Before delivery') })
-  bottom(doc, s, y, draw.head)
+  bottom(doc, { ...s, terms: docSettings(s, docOf(est, s)).terms }, y, draw.head)
   return inv.total
 }
 
@@ -227,9 +228,9 @@ export async function roofPdf(est, options, s) {
   options.forEach((opt, i) => { if (i) doc.addPage(); totals.push([opt, roofPage(doc, est, opt, s, logo, i, options.length)]) })
   if (options.length > 1) {
     doc.addPage(); const cur = s.currency || 'GHS'
-    let y = header(doc, s, logo, s.docTitle || 'Invoice', est.number || '') + 36
+    let y = header(doc, s, logo, docTitle(est, s), est.number || '') + 36
     t(doc, 'Your options', M, y + 14, 22, 's'); y += 28 + 22
-    y = cards(doc, y, [{ title: 'Billed to', lines: [est.clientName || 'Customer', est.site, fmtPhone(est.phone)] }, { title: 'Issued', lines: [longDate(est.date), `Valid until ${longDate(addDays(est.date, num(s.validDays) || 14))}`] }]) + 24
+    y = cards(doc, y, [{ title: 'Billed to', lines: [est.clientName || 'Customer', est.site, fmtPhone(est.phone)] }, { title: 'Issued', lines: [longDate(est.date), validOf(est, s) ? `Valid until ${longDate(addDays(est.date, validOf(est, s)))}` : ''] }]) + 24
     const W = doc.internal.pageSize.getWidth()
     t(doc, 'Option', M, y + 13, 8.5, 'r', C.muted); t(doc, 'Warranty', 330, y + 13, 8.5, 'r', C.muted); t(doc, 'Total', W - M, y + 13, 8.5, 'r', C.muted, { align: 'right' })
     doc.setDrawColor(...C.line).setLineWidth(1).line(M, y + 25.5, W - M, y + 25.5); y += 26
@@ -239,32 +240,32 @@ export async function roofPdf(est, options, s) {
       t(doc, `${cur} ${money(total)}`, W - M, y + 19, 11, 's', C.ink, { align: 'right' })
       y += 40; doc.setDrawColor(...C.line).setLineWidth(0.6).line(M, y - 0.3, W - M, y - 0.3)
     })
-    bottom(doc, s, y, () => header(doc, s, logo, s.docTitle || 'Invoice', est.number || ''))
+    bottom(doc, { ...s, terms: docSettings(s, docOf(est, s)).terms }, y, () => header(doc, s, logo, docTitle(est, s), est.number || ''))
   }
   footers(doc, s)
-  doc.setProperties({ title: `${s.docTitle || 'Invoice'} ${est.number} ${est.clientName || ''}` })
+  doc.setProperties({ title: `${docTitle(est, s)} ${est.number} ${est.clientName || ''}` })
   return doc
 }
 
 export async function woodPdf(est, s) {
   const doc = newDoc(); const logo = await logoOf(s); const brand = rgb(s.brandColor); const cur = s.currency || 'GHS'
   const w = calcWood(est).invoice
-  let y = header(doc, s, logo, s.docTitle || 'Invoice', est.number || '') + 36
+  let y = header(doc, s, logo, docTitle(est, s), est.number || '') + 36
   y = hero(doc, y, 'Amount due', `${cur} ${money(w.total)}`, dateRows(est, s)) + 22
   y = cards(doc, y, [
     { title: 'Billed to', lines: [est.clientName || 'Customer', est.site, fmtPhone(est.phone)] },
     { title: 'Work', lines: ['Roof wood work', est.layout ? `Roof layout ${est.layout}` : ''] },
   ]) + 24
-  y = table(doc, y, w.lines.map((l) => [l.name, String(l.qty), money(l.price), money(l.amount)]), { head: () => header(doc, s, logo, s.docTitle || 'Invoice', est.number || '') }) + 16
+  y = table(doc, y, w.lines.map((l) => [l.name, String(l.qty), money(l.price), money(l.amount)]), { head: () => header(doc, s, logo, docTitle(est, s), est.number || '') }) + 16
   const lines = [['Materials', money(w.materials)]]
   if (w.workmanship) lines.push(['Workmanship', money(w.workmanship)])
   if (w.incise) lines.push(['Incise', money(w.incise)])
   if (w.transport) lines.push(['Transport', money(w.transport)])
   if (w.discount) lines.push(['Discount', `-${money(w.discount)}`])
   y = summary(doc, y, { lines, total: w.total, cur, brand, ...payPlan(s, w.total, cur, 'Before work starts', 'When the work is done') })
-  bottom(doc, s, y, () => header(doc, s, logo, s.docTitle || 'Invoice', est.number || ''))
+  bottom(doc, { ...s, terms: docSettings(s, docOf(est, s)).terms }, y, () => header(doc, s, logo, docTitle(est, s), est.number || ''))
   footers(doc, s)
-  doc.setProperties({ title: `${s.docTitle || 'Invoice'} ${est.number} ${est.clientName || ''}` })
+  doc.setProperties({ title: `${docTitle(est, s)} ${est.number} ${est.clientName || ''}` })
   return doc
 }
 

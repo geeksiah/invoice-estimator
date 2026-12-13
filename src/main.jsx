@@ -6,10 +6,12 @@ import '@fontsource/geist/600.css'
 import './styles/tokens.css'
 import './styles/kit.css'
 import './styles/layout.css'
+import './styles/pickers.css'
 import App from './App.jsx'
 import { StoreProvider } from './lib/store.jsx'
 import { ToastProvider } from './ui/kit.jsx'
+import { ConfirmProvider } from './ui/pickers.jsx'
 
 createRoot(document.getElementById('root')).render(
-  <StoreProvider><ToastProvider><App /></ToastProvider></StoreProvider>,
+  <StoreProvider><ToastProvider><ConfirmProvider><App /></ConfirmProvider></ToastProvider></StoreProvider>,
 )

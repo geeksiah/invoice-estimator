@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { supabase, useStore } from '../lib/store.jsx'
 import { Button, Field, Icon, Logo, Select, go, useIsDesktop, useToast } from '../ui/kit.jsx'
 import { fileToDataUrl, todayISO } from '../lib/util.js'
+import { defaultDocType, docSettings } from '../lib/model.js'
 import { CURRENCIES } from './settings.jsx'
 import '../styles/auth.css'
 
@@ -316,7 +317,7 @@ function Preview({ s, compact }) {
             {!compact && s.address && <span>{s.address}</span>}
           </div>
         </div>
-        {!compact && <div className="auth-preview__doc"><b>{String(s.docTitle || 'Estimate').toUpperCase()}</b><span>{s.numberPrefix || 'EST'}-0001 · {todayISO()}</span></div>}
+        {!compact && <div className="auth-preview__doc"><b>{docSettings(s, defaultDocType(s)).title.toUpperCase()}</b><span>{docSettings(s, defaultDocType(s)).prefix}-1001, {todayISO()}</span></div>}
       </div>
       <hr />
       <div className="col" style={{ gap: 4 }}><span className="auth-preview__label">BILL TO</span><span className="t-body-strong">Client name · Location</span></div>

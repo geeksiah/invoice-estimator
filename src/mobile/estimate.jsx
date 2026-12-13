@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react'
-import { useApp, useActions, useDraft, message, links } from '../app/common.jsx'
+import { useApp, useActions, useBulk, useDraft, message, links } from '../app/common.jsx'
 import { Button, ButtonLink, Chip, ChargeField, Circle, Field, Icon, Line, NumField, Segmented, Select, Stat, Stepper, Switch, go, useToast } from '../ui/kit.jsx'
-import { activeOption, blankOption, margin, money, num, pricesFor, roofResult, shortDate } from '../lib/model.js'
+import { DOC_TYPES, activeOption, blankOption, docLabel, docOf, docSettings, margin, money, num, pricesFor, roofResult, shortDate } from '../lib/model.js'
 import { calcWood, cuttingTotals, parseCuttingList, timberFromLayout, round2 } from '../lib/calc.js'
 import { addDays, fmtDate, uid } from '../lib/util.js'
+import { DateField } from '../ui/pickers.jsx'
 import { Bottom, Card, Content, Screen, Steps, TopBar } from './parts.jsx'
 
 const STEP_NAMES = ['customer', 'cutting', 'items', 'pricing', 'review']
@@ -12,7 +13,11 @@ const supplierShort = (s) => (s?.name || 'Option').split(' ')[0]
 
 // ------------------------------------------------------------- customer --
 function CustomerStep({ est, update, next, n }) {
-  const { clients, save } = useApp()
+  const { clients, save, settings } = useApp()
+  const act = useActions()
+  const [typing, setTyping] = useState(false)
+  const q = est.clientName.trim().toLowerCase()
+  const matches = typing && q ? clients.filter((c) => c.name.toLowerCase().includes(q) && c.name.toLowerCase() !== q).slice(0, 4) : []
   const pick = (name) => { const c = clients.find((x) => x.name.toLowerCase() === name.trim().toLowerCase()); update(c ? { clientName: c.name, clientId: c.id, phone: c.phone || est.phone, site: c.location || est.site } : { clientName: name, clientId: '' }) }
   const go2 = () => {
     if (!est.clientId && est.clientName.trim()) { const c = save('clients', { id: uid(), name: est.clientName.trim(), phone: est.phone, location: est.site, status: 'Talking', notes: '', since: est.date }); update({ clientId: c.id }) }
@@ -20,16 +25,19 @@ function CustomerStep({ est, update, next, n }) {
   }
   return (
     <Screen>
-      <TopBar title="Customer" sub={est.number} />
+      <TopBar title={n ? 'New document' : 'Customer'} sub={est.number} />
       {n && <Steps n={1} />}
       <Content>
+        <Segmented value={docOf(est, settings)} onChange={(v) => act.setDocType(est, v, update)} options={DOC_TYPES} label="Document type" />
         <Card style={{ gap: 18 }}>
+          <span className="t-heading">Customer</span>
           <div className="field"><label className="field__label" htmlFor="cust">Name</label>
-            <div className="field__box"><input id="cust" className="field__input" list="clients" value={est.clientName} onChange={(e) => pick(e.target.value)} placeholder="Type or pick a client" autoFocus /></div>
-            <datalist id="clients">{clients.map((c) => <option key={c.id} value={c.name} />)}</datalist></div>
+            <div className="field__box"><input id="cust" className="field__input" autoComplete="off" value={est.clientName} onChange={(e) => { setTyping(true); pick(e.target.value) }} onBlur={() => setTimeout(() => setTyping(false), 150)} placeholder="Type or pick a client" autoFocus
+              role="combobox" aria-expanded={matches.length > 0} aria-controls="cust-list" aria-autocomplete="list" /></div>
+            {matches.length > 0 && <div id="cust-list" role="listbox" className="suggest">{matches.map((c) => <button key={c.id} type="button" role="option" aria-selected="false" className="suggest__item" onMouseDown={(e) => e.preventDefault()} onClick={() => { pick(c.name); setTyping(false) }}><span className="t-body-strong">{c.name}</span><span className="t-small c-secondary">{[c.location, c.phone].filter(Boolean).join(', ')}</span></button>)}</div>}</div>
           <Field label="Phone" value={est.phone} onChange={(v) => update({ phone: v })} inputMode="tel" />
           <Field label="Site" value={est.site} onChange={(v) => update({ site: v })} />
-          <Field label="Date" type="date" value={est.date} onChange={(v) => update({ date: v })} />
+          <DateField label="Date" value={est.date} onChange={(v) => update({ date: v })} />
         </Card>
       </Content>
       <Bottom><Button size="large" block disabled={!est.clientName.trim()} onClick={go2}>Continue</Button></Bottom>
@@ -213,9 +221,10 @@ function InvoiceCard({ r, est, onPreview }) {
 
 // -------------------------------------------------------- estimate sheet --
 export function EstimateSheet({ id }) {
-  const { settings, total, remove, projects, cur } = useApp()
+  const { settings, total, projects, cur } = useApp()
   const act = useActions()
   const [est, update] = useDraft('estimates', id)
+  const bulk = useBulk('estimates', est ? [est] : [], ['estimate', 'estimates'])
   if (!est) return null
   const amount = total(est)
   const text = message(settings, 'msgEstimate', { name: est.clientName, amount: money(amount) })
@@ -235,10 +244,10 @@ export function EstimateSheet({ id }) {
       <div className="m-sheet">
         <span className="m-grabber" />
         <div className="col" style={{ gap: 4 }}>
-          <div className="row" style={{ gap: 8 }}><span className="t-heading grow trunc">{est.clientName || 'No customer'}</span><Chip>{est.status}</Chip></div>
+          <div className="row" style={{ gap: 8 }}><span className="t-heading grow trunc">{est.clientName || 'No customer'}</span><Chip>{est.archived ? 'Archived' : est.status}</Chip></div>
           <span className="t-title-l">{cur} {money(amount)}</span>
         </div>
-        <div><Line label="Issued" value={fmtDate(est.date)} /><Line label="Valid until" value={fmtDate(addDays(est.date, num(settings.validDays) || 14))} /></div>
+        <div><Line label="Document" value={`${docLabel(est, settings)}, ${est.number}`} /><Line label="Issued" value={fmtDate(est.date)} />{num(docSettings(settings, docOf(est, settings)).validDays) > 0 && <Line label="Valid until" value={fmtDate(addDays(est.date, num(docSettings(settings, docOf(est, settings)).validDays)))} />}</div>
         <div className="row" style={{ padding: '14px 0', borderTop: '1px solid var(--border-default)', borderBottom: '1px solid var(--border-default)' }}>
           <span className="t-body-strong grow">Accepted</span>
           <Switch label="Accepted" checked={won} onChange={(v) => { if (v) act.startProject(est); else update({ status: 'Sent' }) }} />
@@ -250,7 +259,9 @@ export function EstimateSheet({ id }) {
           <button type="button" onClick={() => (est.kind === 'wood' ? act.pdfWood(est) : act.pdfRoof(est, est.options?.length > 1 ? 'all' : 'one'))}><span className="circle" style={{ width: 56, height: 56 }}><Icon name="download" size={22} /></span>PDF</button>
         </div>
         {projects.some((p) => p.estimateId === est.id) && <ButtonLink href={`#/project/${projects.find((p) => p.estimateId === est.id).id}`} variant="secondary" size="large" icon="hardhat" block>Open project</ButtonLink>}
-        <Button variant="danger" size="large" icon="trash" block onClick={() => { if (confirm('Delete this estimate?')) { remove('estimates', est.id); go('/estimates') } }}>Delete</Button>
+        <div className="row" style={{ gap: 10 }}>
+          <Button variant="secondary" size="large" icon={est.archived ? 'restore' : 'archive'} className="grow" onClick={() => { bulk.archive([est.id], !est.archived); if (!est.archived) go('/estimates') }}>{est.archived ? 'Restore' : 'Archive'}</Button>
+          <Button variant="danger" size="large" icon="trash" className="grow" onClick={async () => { if (await bulk.del([est.id])) go('/estimates') }}>Delete</Button></div>
       </div>
     </div>
   )

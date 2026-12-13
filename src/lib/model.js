@@ -28,6 +28,28 @@ export const DEFAULT_ITEMS = [
 ]
 export const DEFAULT_WOOD_ITEMS = ['2×6', 'Facial board', '4" nails', '3" nails', 'Wood primer', 'Quarter rod', 'Turpentine', 'Dusband'].map((name) => ({ name, price: '' }))
 
+const TERMS = ['80% before production, 20% before delivery.', 'One-year leakage cover on installation.', 'Goods sold are not returnable.', 'Customer checks lengths and quantities.'].join('\n')
+
+// Each document is a Quotation, Invoice or Pro-forma, picked when it is made
+// and changeable later. Title, number prefix, validity and terms are per type.
+export const DOC_TYPES = [{ value: 'quotation', label: 'Quotation' }, { value: 'invoice', label: 'Invoice' }, { value: 'proforma', label: 'Pro-forma' }]
+const DOC_BASE = {
+  quotation: { title: 'Quotation', prefix: 'QT', validDays: '14' },
+  invoice: { title: 'Invoice', prefix: 'INV', validDays: '' },
+  proforma: { title: 'Pro-forma invoice', prefix: 'PF', validDays: '14' },
+}
+const LEGACY_TYPE = { Invoice: 'invoice', Estimate: 'quotation', Quotation: 'quotation', 'Pro-forma invoice': 'proforma' }
+export const defaultDocType = (s) => (DOC_BASE[s.docDefault] ? s.docDefault : LEGACY_TYPE[s.docTitle] || 'quotation')
+export const docOf = (e, s) => (DOC_BASE[e?.docType] ? e.docType : defaultDocType(s))
+// Settings before per-type documents had one title, validity and terms: they
+// still apply to every type until the type is edited.
+export function docSettings(s, type) {
+  const legacy = { ...(s.validDays != null ? { validDays: s.validDays } : {}), terms: s.terms ?? TERMS }
+  return { ...DOC_BASE[type], ...legacy, ...(s.docs?.[type] || {}) }
+}
+export const docTitle = (e, s) => docSettings(s, docOf(e, s)).title
+export const docLabel = (e, s) => DOC_TYPES.find((d) => d.value === docOf(e, s)).label
+
 export const DEFAULT_SETTINGS = {
   id: 'company',
   setupDone: false,
@@ -40,10 +62,9 @@ export const DEFAULT_SETTINGS = {
   brandColor: '#17181C',
   currency: 'GHS',
   countryCode: '233',
-  docTitle: 'Invoice',
-  validDays: '14',
-  numberPrefix: 'EST',
-  terms: ['80% before production, 20% before delivery.', 'One-year leakage cover on installation.', 'Goods sold are not returnable.', 'Customer checks lengths and quantities.'].join('\n'),
+  docDefault: 'quotation',
+  docs: {},
+  terms: TERMS,
   bankName: '',
   accountNumber: '',
   profiles: [{ key: 'msl', name: 'MSL' }, { key: 'selflock', name: 'Self-lock' }],
@@ -64,9 +85,11 @@ export const DEFAULT_SETTINGS = {
 
 // ----------------------------------------------------------------- blanks --
 export const nextNumber = (prefix = 'EST', list = []) => {
-  const n = list.reduce((m, e) => Math.max(m, parseInt(String(e.number || '').replace(/\D/g, ''), 10) || 0), 1000) + 1
+  const mine = list.filter((e) => String(e.number || '').startsWith(`${prefix}-`))
+  const n = mine.reduce((m, e) => Math.max(m, parseInt(String(e.number).slice(prefix.length + 1).replace(/\D/g, ''), 10) || 0), 1000) + 1
   return `${prefix}-${n}`
 }
+export const numberFor = (settings, type, list) => nextNumber(docSettings(settings, type).prefix || 'DOC', list)
 export const blankOption = (settings, supplier, product) => ({
   id: uid(),
   supplierId: supplier?.id || '',
@@ -88,12 +111,12 @@ export function pricesFor(settings, supplier) {
   }
   return out
 }
-export const blankRoof = (settings, list) => ({
-  id: uid(), kind: 'roof', number: nextNumber(settings.numberPrefix, list), date: todayISO(), status: 'Draft',
+export const blankRoof = (settings, list, docType = defaultDocType(settings)) => ({
+  id: uid(), kind: 'roof', docType, number: numberFor(settings, docType, list), date: todayISO(), status: 'Draft',
   clientId: '', clientName: '', phone: '', site: '', lengths: [], qty: {}, options: [blankOption(settings)], activeOption: 0, notes: '',
 })
-export const blankWood = (settings, list) => ({
-  id: uid(), kind: 'wood', number: nextNumber(settings.numberPrefix, list), date: todayISO(), status: 'Draft',
+export const blankWood = (settings, list, docType = defaultDocType(settings)) => ({
+  id: uid(), kind: 'wood', docType, number: numberFor(settings, docType, list), date: todayISO(), status: 'Draft',
   clientId: '', clientName: '', phone: '', site: '', layout: '',
   lines: (settings.woodItems || []).map((w) => ({ id: uid(), name: w.name, qty: '', price: w.price ?? '' })),
   charges: JSON.parse(JSON.stringify(settings.woodDefaults || DEFAULT_SETTINGS.woodDefaults)), discount: '', notes: '',

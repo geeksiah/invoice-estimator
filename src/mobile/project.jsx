@@ -4,6 +4,7 @@ import { Bar, Button, ButtonLink, Chip, Circle, Field, Icon, Line, NumField, Seg
 import { balanceOf, METHODS, money, num, paidOf, payStatus, round2, shortDate } from '../lib/model.js'
 import { fileToDataUrl, todayISO, token, uid } from '../lib/util.js'
 import { supabase } from '../lib/store.jsx'
+import { DateField } from '../ui/pickers.jsx'
 import { Bottom, Card, Content, Screen, TopBar } from './parts.jsx'
 
 export const trackUrl = (t) => `${location.origin}${location.pathname}#/track/${t}`
@@ -115,7 +116,7 @@ export function PaySheet({ id, onClose = () => go(`/project/${id}`) }) {
         <Segmented subtle value={mode} onChange={setMode} options={[{ value: 'Deposit', label: `${num(settings.depositPct) || 80}% deposit` }, 'Balance', 'Other']} />
         <NumField label="Amount" value={amount} onChange={(v) => { setAmount(v); setMode('Other') }} onBlur={() => amount && setAmount(money(num(amount)))} suffix={cur} />
         <div className="col" style={{ gap: 8 }}><span className="t-small c-secondary">Method</span><Segmented subtle value={method} onChange={setMethod} options={METHODS} /></div>
-        <div className="row" style={{ gap: 12 }}><Field className="grow" label="Date" type="date" value={date} onChange={setDate} /><Field className="grow" label="Reference" value={ref} onChange={setRef} placeholder="Optional" /></div>
+        <div className="row" style={{ gap: 12 }}><DateField className="grow" label="Date" value={date} onChange={setDate} /><Field className="grow" label="Reference" value={ref} onChange={setRef} placeholder="Optional" /></div>
         <Button size="large" block amount={`${cur} ${money(num(amount))}`} onClick={save}>Save</Button>
       </div>
     </div>

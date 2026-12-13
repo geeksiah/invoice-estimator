@@ -1,14 +1,17 @@
 // Data and actions shared by the phone and desktop layouts.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, useStore } from '../lib/store.jsx'
-import { blankClient, blankRoof, blankWood, estimateTotal, projectFrom, OPEN, money, paidOf, balanceOf, num, round2 } from '../lib/model.js'
+import { blankClient, blankRoof, blankWood, docOf, docSettings, estimateTotal, numberFor, projectFrom, OPEN, money, paidOf, balanceOf, num, round2 } from '../lib/model.js'
+const allEstimates = (app) => Object.values(app.db.estimates || {}).filter((e) => !e.deleted)
 import { fillTemplate, smsLink, telLink, todayISO, uid, whatsappLink, addDays } from '../lib/util.js'
 import { deliver, receiptPdf, roofPdf, woodPdf } from '../lib/pdf.js'
 import { go, useToast } from '../ui/kit.jsx'
+import { SelectionBar, useConfirm, useSelection } from '../ui/pickers.jsx'
 
 export function useApp() {
   const s = useStore()
-  const live = (col) => Object.values(s.db[col] || {}).filter((r) => !r.deleted)
+  const live = (col) => Object.values(s.db[col] || {}).filter((r) => !r.deleted && !r.archived)
+  const archivedOf = useCallback((col) => Object.values(s.db[col] || {}).filter((r) => !r.deleted && r.archived), [s.db])
   const estimates = useMemo(() => live('estimates').sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.number).localeCompare(String(a.number))), [s.db.estimates]) // eslint-disable-line
   const clients = useMemo(() => live('clients').sort((a, b) => a.name.localeCompare(b.name)), [s.db.clients]) // eslint-disable-line
   const suppliers = useMemo(() => live('suppliers').sort((a, b) => a.name.localeCompare(b.name)), [s.db.suppliers]) // eslint-disable-line
@@ -16,7 +19,7 @@ export function useApp() {
   const followups = useMemo(() => live('followups').sort((a, b) => String(a.due).localeCompare(String(b.due))), [s.db.followups]) // eslint-disable-line
   const total = useCallback((e) => estimateTotal(e, s.settings), [s.settings])
   const projectTotal = useCallback((p) => num(p.total) || (estimates.find((e) => e.id === p.estimateId) ? total(estimates.find((e) => e.id === p.estimateId)) : 0), [estimates, total])
-  return { ...s, estimates, clients, suppliers, projects, followups, total, projectTotal, cur: s.settings.currency || 'GHS' }
+  return { ...s, estimates, clients, suppliers, projects, followups, archivedOf, total, projectTotal, cur: s.settings.currency || 'GHS' }
 }
 
 export function useActions() {
@@ -24,8 +27,14 @@ export function useActions() {
   const toast = useToast()
   const { save, settings } = app
   return {
-    newRoof: (seed = {}) => { const e = save('estimates', { ...blankRoof(settings, app.estimates), ...seed }); go(`/estimate/${e.id}`); return e },
-    newWood: (seed = {}) => { const e = save('estimates', { ...blankWood(settings, app.estimates), ...seed }); go(`/wood/${e.id}`); return e },
+    newRoof: (seed = {}) => { const { number, ...rest } = seed; const e = save('estimates', { ...blankRoof(settings, allEstimates(app), seed.docType), ...rest }); go(`/estimate/${e.id}`); return e },
+    newWood: (seed = {}) => { const { number, ...rest } = seed; const e = save('estimates', { ...blankWood(settings, allEstimates(app), seed.docType), ...rest }); go(`/wood/${e.id}`); return e },
+    // Switching type renumbers with the new type's prefix, unless the number was typed by hand.
+    setDocType: (est, type, update) => {
+      const was = docSettings(settings, docOf(est, settings)).prefix
+      const auto = String(est.number || '').startsWith(`${was}-`)
+      update({ docType: type, ...(auto ? { number: numberFor(settings, type, allEstimates(app).filter((e) => e.id !== est.id)) } : {}) })
+    },
     newClient: () => { if (window.matchMedia('(min-width: 1024px)').matches) { go('/client/new'); return null } const c = save('clients', blankClient()); go(`/client/${c.id}`); return c },
     newReminder: (seed = {}) => save('followups', { id: uid(), due: addDays(todayISO(), 1), note: 'Follow up', done: false, clientId: '', clientName: '', phone: '', estimateId: '', ...seed }),
     startProject: (est) => {
@@ -75,6 +84,31 @@ export async function sendSms(settings, phone, text) {
   const out = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(out.error || `SMS not sent (${res.status})`)
   return 'sent'
+}
+
+// Archive, restore and delete for any list, one row or many at once.
+// noun: [singular, plural]. Delete asks first; archive can be undone.
+export function useBulk(col, rows, [one, many]) {
+  const { db, save, remove } = useStore()
+  const confirm = useConfirm(); const toast = useToast()
+  const sel = useSelection(rows.map((r) => r.id))
+  const n = (k) => `${k} ${k === 1 ? one : many}`
+  const archive = (ids, on = true) => {
+    ids.forEach((id) => { const r = db[col]?.[id]; if (r) save(col, { ...r, archived: on }) })
+    toast(`${ids.length === 1 ? one[0].toUpperCase() + one.slice(1) : n(ids.length)} ${on ? 'archived' : 'restored'}`); sel.clear()
+  }
+  const del = async (ids, note) => {
+    const ok = await confirm({ title: `Delete ${ids.length === 1 ? `this ${one}` : n(ids.length)}?`, message: note || "This can't be undone.", confirmLabel: 'Delete' })
+    if (!ok) return false
+    ids.forEach((id) => remove(col, id)); toast(`${ids.length === 1 ? one[0].toUpperCase() + one.slice(1) : n(ids.length)} deleted`); sel.clear(); return true
+  }
+  const actionsFor = (r, extra = []) => [...extra,
+    r.archived ? { label: 'Restore', icon: 'restore', run: () => archive([r.id], false) } : { label: 'Archive', icon: 'archive', run: () => archive([r.id]) },
+    { label: 'Delete', icon: 'trash', danger: true, run: () => del([r.id]) }]
+  const bar = (archivedView) => <SelectionBar count={sel.count} onClear={sel.clear} actions={[
+    archivedView ? { label: 'Restore', run: () => archive(sel.list, false) } : { label: 'Archive', run: () => archive(sel.list) },
+    { label: 'Delete', danger: true, run: () => del(sel.list) }]} />
+  return { ...sel, archive, del, actionsFor, bar }
 }
 
 // Edit one stored record with autosave.
